@@ -70,10 +70,10 @@ local function button(parent, name, text, size, position)
  limit.MinTextSize = 10
  limit.MaxTextSize = 17
  limit.Parent = item
- corner(item, 9)
+ corner(item, 2)
  local outline = Instance.new('UIStroke')
  outline.Color = COLORS.stroke
- outline.Thickness = 2
+ outline.Thickness = 3
  outline.Transparency = 0.05
  outline.Parent = item
  item.Parent = parent
@@ -120,7 +120,9 @@ panel.BackgroundColor3 = COLORS.panel
 panel.BackgroundTransparency = 0.08
 panel.BorderSizePixel = 0
 panel.Active = false
-panel.Selectable = falsepanel.Parent = gui
+panel.Selectable = false
+panel.Parent = gui
+panel.Visible = false
 corner(panel, 16)
 local panelStroke = Instance.new('UIStroke')
 panelStroke.Color = COLORS.stroke
@@ -200,11 +202,11 @@ resetStroke.Color = COLORS.stroke
 resetStroke.Thickness = 1
 resetStroke.Transparency = 0.25
 resetStroke.Parent = resetLabel
-local shopToggle = button(gui, 'ShopToggle', '🛒  LOJA', UDim2.new(0, 118, 0, 44), UDim2.new(0, 12, 0, 236))
+local shopToggle = button(gui, 'ShopToggle', '🛒  Loja', UDim2.new(0, 96, 0, 32), UDim2.new(0, 12, 0.34, 0))
 shopToggle.AnchorPoint = Vector2.new(0, 0)
 shopToggle.BackgroundColor3 = Color3.fromRGB(47, 171, 79)
 shopToggle.TextSize = 18
-local indexToggle = button(gui, 'IndexToggle', '📖  ÍNDICE', UDim2.new(0, 118, 0, 44), UDim2.new(0, 12, 0, 286))
+local indexToggle = button(gui, 'IndexToggle', '📖  Índice', UDim2.new(0, 96, 0, 32), UDim2.new(0, 12, 0.34, 38))
 indexToggle.AnchorPoint = Vector2.new(0, 0)
 indexToggle.BackgroundColor3 = COLORS.blue
 indexToggle.TextSize = 16
@@ -783,10 +785,10 @@ local function updateLayout()
  indexPanel.Size = UDim2.new(0, 340, 0, 350)
  local hudHeight = math.clamp(viewport.Y * 0.38, 170, 218)
  panel.Size = UDim2.new(math.min(0.92, (viewport.X - 18) / viewport.X), 0, 0, hudHeight)
- shopToggle.Size = UDim2.new(0, math.clamp(viewport.X * 0.31, 104, 122), 0, 44)
+ shopToggle.Size = UDim2.new(0, math.clamp(viewport.X * 0.16, 84, 110), 0, 32)
  indexToggle.Size = shopToggle.Size
- shopToggle.Position = UDim2.new(0, 12, 0, hudHeight + 16)
- indexToggle.Position = UDim2.new(0, 12, 0, hudHeight + 66)
+ shopToggle.Position = UDim2.new(0, 12, 0.34, 0)
+ indexToggle.Position = UDim2.new(0, 12, 0.34, 38)
  bottomStats.Position = UDim2.new(1, -10, 1, -104)
  resetLabel.Position = UDim2.new(0, 10, 1, -104)
  local cardWidth = math.clamp((viewport.X - 34) / 2, 136, 190)
