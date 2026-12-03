@@ -1,5 +1,6 @@
 local Players=game:GetService("Players")
 local Workspace=game:GetService("Workspace")
+local AntiExploit = require(script.Parent:WaitForChild("AntiExploit"))
 -- UI API: leaderstats.Coins e Speed (IntValue); atributos TreadmillLevel (0..8) e CollectedMemes.
 -- Nao ha RemoteEvents customizados: a UI observa os atributos/leaderstats e prompts nativos.
 -- Validacao de interacao, distancia, moedas, coleta e movimento fica no servidor.
@@ -10,6 +11,8 @@ local BW,BL,RESPAWN=8,12,12
 if Workspace:FindFirstChild(WORLD) then warn("MemeGameRuntime ja existe; mapa nao duplicado.") return end
 local world=Instance.new("Folder") world.Name=WORLD world.Parent=Workspace
 local plots,states,free={},{},{}
+local lastPickupAt = {}
+local movementGuard = {}
 local running=true
 local function part(parent,name,size,pos,color,mat,collide,shape)
  local p=Instance.new("Part") p.Name=name p.Size=size p.Position=pos p.Color=color p.Material=mat or Enum.Material.SmoothPlastic
@@ -105,8 +108,18 @@ for _,s in ipairs(specs) do
   local loot=s.loot[n] local item=part(world,s.id.."MemePickup",Vector3.new(2.7,2.7,2.7),c+off+Vector3.new(0,2.6,0),s.color,Enum.Material.Neon,false,Enum.PartType.Ball)
   item:SetAttribute("ZoneId",s.id) item:SetAttribute("CoinValue",loot[2]) light(item,s.color,9) label(item,loot[1].."  •  "..loot[2].." moedas",Color3.new(1,1,1),210)
   local q=prompt(item,"Coletar meme",loot[1],9,.2)
-  q.Triggered:Connect(function(p) local st=states[p] if not st or not item.Parent or not q.Enabled or not near(p,item,9) then return end
-   q.Enabled=false item.Transparency=1 st.count=st.count+1 st.value=st.value+loot[2] st.zone=s.id p:SetAttribute("CollectedMemes",st.count)
+  q.Triggered:Connect(function(p)
+   local st=states[p]
+   if not st or not item.Parent or not q.Enabled or not near(p,item,9) then return end
+   local now = os.clock()
+   if lastPickupAt[p] and now - lastPickupAt[p] < 0.2 then return end
+   lastPickupAt[p] = now
+   q.Enabled=false
+   item.Transparency=1
+   st.count=st.count+1
+   st.value=st.value+loot[2]
+   st.zone=s.id
+   p:SetAttribute("CollectedMemes",st.count)
    task.delay(RESPAWN,function() if running and item.Parent then item.Transparency=0 q.Enabled=true end end)
   end)
  end
@@ -116,8 +129,16 @@ local function makeStats(p)
  for _,n in ipairs({"Coins","Speed"}) do local v=Instance.new("IntValue") v.Name=n v.Value=n=="Speed" and BASE_SPEED or 0 v.Parent=f end
 end
 local function remove(p)
- local st=states[p] if not st then return end for _,c in ipairs(st.connections) do c:Disconnect() end
- st.plot.spawn:SetAttribute("OwnerUserId",0) st.plot.sign.Text="BASE "..st.plot.index.."  •  LIVRE" free[#free+1]=st.plot.index states[p]=nil
+ local st=states[p]
+ if st then
+  for _,c in ipairs(st.connections) do c:Disconnect() end
+  st.plot.spawn:SetAttribute("OwnerUserId",0)
+  st.plot.sign.Text="BASE "..st.plot.index.."  •  LIVRE"
+  free[#free+1]=st.plot.index
+  states[p]=nil
+ end
+ lastPickupAt[p]=nil
+ movementGuard[p]=nil
 end
 local function setup(p)
  if states[p] then return end if #free==0 then warn("Servidor cheio: as 8 bases estao ocupadas; sem base para "..p.Name) return end
@@ -126,12 +147,59 @@ local function setup(p)
  local function bind(sig,fn) st.connections[#st.connections+1]=sig:Connect(fn) end
  bind(plot.dp.Triggered,function(who) if who~=p or states[p]~=st or not near(p,plot.altar,11) or st.count==0 then return end local c=stat(p,"Coins") if not c then return end c.Value=c.Value+st.value st.count=0 st.value=0 st.zone=nil p:SetAttribute("CollectedMemes",0) end)
  bind(plot.up.Triggered,function(who) if who~=p or states[p]~=st or not near(p,plot.console,10) or st.level>=MAX_LEVEL then return end local c=stat(p,"Coins") if not c then return end local cost=20+st.level*25 if c.Value<cost then return end c.Value=c.Value-cost st.level=st.level+1 p:SetAttribute("TreadmillLevel",st.level) local v=stat(p,"Speed") if v then v.Value=BASE_SPEED+st.level*STEP end plot.up.ObjectText=st.level==MAX_LEVEL and "Nivel maximo" or "Esteira • proximo nivel "..(20+st.level*25).." moedas" end)
- local function spawnCharacter(char) task.spawn(function() local h=char:WaitForChild("Humanoid",8) local r=char:WaitForChild("HumanoidRootPart",8) if not h or not r or states[p]~=st or not plot.model.Parent then return end h.WalkSpeed=BASE_SPEED h.JumpPower=50 char:PivotTo(CFrame.new(plot.center.X,4,plot.center.Z-8)) end) end
+ local function spawnCharacter(char) task.spawn(function() local h=char:WaitForChild("Humanoid",8) local r=char:WaitForChild("HumanoidRootPart",8) if not h or not r or states[p]~=st or not plot.model.Parent then return end h.WalkSpeed=BASE_SPEED h.JumpPower=50 char:PivotTo(CFrame.new(plot.center.X,4,plot.center.Z-8))
+  movementGuard[p]={position=r.Position, sampledAt=os.clock(), graceUntil=os.clock()+5, strikes=0}
+ end) end
  st.connections[#st.connections+1]=p.CharacterAdded:Connect(spawnCharacter) if p.Character then spawnCharacter(p.Character) end
 end
 for _,p in ipairs(Players:GetPlayers()) do setup(p) end
 local added=Players.PlayerAdded:Connect(setup) local removing=Players.PlayerRemoving:Connect(remove)
-task.spawn(function() while running do for p,st in pairs(states) do local r=getRoot(p) local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid") if r and h then local b=st.plot.belt local on=math.abs(r.Position.X-b.Position.X)<=BW/2 and math.abs(r.Position.Z-b.Position.Z)<=BL/2 and r.Position.Y>b.Position.Y and r.Position.Y<b.Position.Y+6 h.WalkSpeed=on and (BASE_SPEED+st.level*STEP) or BASE_SPEED end end task.wait(.15) end end)
+task.spawn(function()
+ while running do
+  for p,st in pairs(states) do
+   local r=getRoot(p)
+   local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+   if r and h then
+    local b=st.plot.belt
+    local on=math.abs(r.Position.X-b.Position.X)<=BW/2
+     and math.abs(r.Position.Z-b.Position.Z)<=BL/2
+     and r.Position.Y>b.Position.Y and r.Position.Y<b.Position.Y+6
+    local expectedSpeed=on and (BASE_SPEED+st.level*STEP) or BASE_SPEED
+    if math.abs(h.WalkSpeed-expectedSpeed)>0.1 then
+     h.WalkSpeed=expectedSpeed
+    end
+
+    local now=os.clock()
+    local guard=movementGuard[p]
+    if not guard then
+     movementGuard[p]={position=r.Position,sampledAt=now,graceUntil=now+5,strikes=0}
+    elseif now>=guard.graceUntil then
+     local elapsed=now-guard.sampledAt
+     if elapsed>=0.1 and elapsed<=1.5 then
+      local delta=r.Position-guard.position
+      local horizontalSpeed=Vector3.new(delta.X,0,delta.Z).Magnitude/elapsed
+      local impossibleTeleport=delta.Magnitude>100
+      if horizontalSpeed>75 or impossibleTeleport then
+       guard.strikes=guard.strikes+1
+       if guard.strikes>=3 then
+        guard.strikes=0
+        AntiExploit.Flag(p, impossibleTeleport and "Teleporte não autorizado detectado" or "Velocidade horizontal impossível detectada")
+       end
+      else
+       guard.strikes=math.max(0,guard.strikes-1)
+      end
+     end
+     guard.position=r.Position
+     guard.sampledAt=now
+    else
+     guard.position=r.Position
+     guard.sampledAt=now
+    end
+   end
+  end
+  task.wait(.2)
+ end
+end)
 for _,z in ipairs(zones) do task.spawn(function() local m=z.monster local idle=0 while running and m.Parent do local target,best=nil,math.huge for p,st in pairs(states) do if st.count>0 and st.zone==z.id then local r=getRoot(p) if r then local d=(r.Position-m:GetPivot().Position).Magnitude if d<best then best,target=d,r end end end end
  local here=m:GetPivot().Position if target then local dest=Vector3.new(target.Position.X,here.Y,target.Position.Z) local delta=dest-here local dist=delta.Magnitude if dist>3 then m:PivotTo(CFrame.lookAt(here+delta.Unit*math.min(dist-2,2.2),dest)) end else idle=idle+.25 if idle>1.5 then m:PivotTo(CFrame.new(z.center+Vector3.new(0,2.2,0))) idle=0 end end task.wait(.25) end end) end
 local function cleanup() if not running then return end running=false added:Disconnect() removing:Disconnect() for p in pairs(states) do remove(p) end if world.Parent then world:Destroy() end end
