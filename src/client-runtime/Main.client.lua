@@ -67,6 +67,7 @@ announcementText.TextWrapped = true
 announcementText.Parent = announcement
 
 local announcementSequence = 0
+local statusLabel = nil
 local function showAnnouncement(message, sender)
 	announcementSequence += 1
 	local sequence = announcementSequence
@@ -186,7 +187,7 @@ if isAdmin then
 	sendButton.Parent = panel
 	addCorner(sendButton, 8)
 
-	local statusLabel = Instance.new("TextLabel")
+	statusLabel = Instance.new("TextLabel")
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Position = UDim2.new(0, 14, 0, 188)
 	statusLabel.Size = UDim2.new(1, -28, 0, 16)
