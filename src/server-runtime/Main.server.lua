@@ -16,9 +16,78 @@ local ANNOUNCEMENT_COOLDOWN = 10
 local lastAnnouncementAt = {}
 local lastRemoteCallAt = {}
 local lastUnauthorizedLogAt = {}
+local unauthorizedAttempts = {}
 local REMOTE_CALL_INTERVAL = 0.25
 local UNAUTHORIZED_LOG_INTERVAL = 30
+local UNAUTHORIZED_ATTEMPTS_TO_CONFIRM = 3
+local UNAUTHORIZED_WINDOW_SECONDS = 15
 local updateInProgress = false
+
+-- Escalonamento persistente: 1ª infração = 1 dia; 2ª = 7 dias; 3ª = permanente.
+-- A contagem fica no DataStore e o banimento é aplicado pelo sistema nativo do Roblox.
+local DataStoreService = game:GetService("DataStoreService")
+local BanHistoryStore = DataStoreService:GetDataStore("RoubeMeme_AntiExploit_BanHistory_v1")
+local BAN_DURATIONS = { 86400, 604800, -1 }
+
+local function recordConfirmedViolation(player, reason)
+	if not player or player.Parent ~= Players or isAdmin(player) then return end
+
+	local key = "user_" .. tostring(player.UserId)
+	local ok, violationCountOrError = pcall(function()
+		return BanHistoryStore:UpdateAsync(key, function(previous)
+			local record = typeof(previous) == "table" and previous or {}
+			local count = math.max(0, math.floor(tonumber(record.count) or 0)) + 1
+			return {
+				count = count,
+				lastReason = string.sub(tostring(reason or "Atividade não autorizada"), 1, 120),
+				lastAt = os.time(),
+			}
+		end)
+	end)
+
+	if not ok or typeof(violationCountOrError) ~= "table" then
+		warn("[AntiExploit] Não foi possível salvar a infração de " .. player.Name .. ": " .. tostring(violationCountOrError))
+		player:Kick("Atividade suspeita detectada. Entre novamente mais tarde.")
+		return
+	end
+
+	local count = math.max(1, math.floor(tonumber(violationCountOrError.count) or 1))
+	local duration = BAN_DURATIONS[math.min(count, #BAN_DURATIONS)]
+	local reasonText = count >= 3 and "Banimento permanente: uso confirmado de comandos não autorizados." or
+		(count == 2 and "Banimento de 7 dias: reincidência em atividade não autorizada." or
+		"Banimento de 1 dia: atividade não autorizada confirmada.")
+
+	local banOk, banError = pcall(function()
+		Players:BanAsync({
+			UserIds = { player.UserId },
+			Duration = duration,
+			DisplayReason = reasonText,
+			PrivateReason = "AntiExploit | " .. tostring(reason) .. " | infração " .. tostring(count),
+			ExcludeAltAccounts = false,
+			ApplyToUniverse = true,
+		})
+	end)
+
+	if not banOk then
+		warn("[AntiExploit] BanAsync falhou para " .. player.Name .. ": " .. tostring(banError))
+		player:Kick(reasonText)
+	end
+end
+
+local function registerUnauthorizedRemoteAttempt(player)
+	local now = os.clock()
+	local state = unauthorizedAttempts[player]
+	if not state or now - state.startedAt > UNAUTHORIZED_WINDOW_SECONDS then
+		state = { startedAt = now, count = 0 }
+		unauthorizedAttempts[player] = state
+	end
+	state.count += 1
+
+	if state.count >= UNAUTHORIZED_ATTEMPTS_TO_CONFIRM then
+		unauthorizedAttempts[player] = nil
+		recordConfirmedViolation(player, "Tentativas repetidas de usar o RemoteEvent administrativo sem permissão")
+	end
+end
 local retryCounts = {}
 
 local function isAdmin(player)
@@ -75,8 +144,9 @@ announcementRemote.OnServerEvent:Connect(function(player, rawMessage)
 		local previousLog = lastUnauthorizedLogAt[player]
 		if not previousLog or now - previousLog >= UNAUTHORIZED_LOG_INTERVAL then
 			lastUnauthorizedLogAt[player] = now
-			warn("[Admin] Tentativa não autorizada bloqueada: " .. player.Name .. " (UserId " .. tostring(player.UserId) .. ")")
+			warn("[AntiExploit] Tentativa não autorizada bloqueada: " .. player.Name .. " (UserId " .. tostring(player.UserId) .. ")")
 		end
+		registerUnauthorizedRemoteAttempt(player)
 		return
 	end
 	if typeof(rawMessage) ~= "string" then return end
@@ -129,6 +199,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastAnnouncementAt[player] = nil
 	lastRemoteCallAt[player] = nil
 	lastUnauthorizedLogAt[player] = nil
+	unauthorizedAttempts[player] = nil
 	retryCounts[player] = nil
 end)
 
