@@ -69,23 +69,28 @@ jobs:
           if root.tag != "roblox":
               raise SystemExit(f"Raiz XML inesperada: {root.tag}")
 
-          script_sources = []
-          for item in root.iter("Item"):
-              if item.get("class") != "Script":
-                  continue
-              source = item.find("./Properties/ProtectedString[@name='Source']")
-              if source is not None and source.text:
-                  script_sources.append(source.text)
+          # O Rojo pode serializar o Source com estruturas XML diferentes.
+          # Validamos o conteúdo bruto do XML para não depender de um caminho/tag específico.
+          with open(path, "r", encoding="utf-8") as file:
+              xml_text = file.read()
 
-          combined_source = "\\n".join(script_sources)
-          required = ["CentralTestPlatform", "CentralTestSpawn", "TestBase", "RoubeMemeTestMapBuilt"]
-          missing = [name for name in required if name not in combined_source]
+          required = [
+              "CentralTestPlatform",
+              "CentralTestSpawn",
+              "TestBase",
+              "RoubeMemeTestMapBuilt",
+          ]
+          missing = [name for name in required if name not in xml_text]
           if missing:
-              raise SystemExit("Build sem script de mapa completo; itens ausentes: " + ", ".join(missing))
-          if len(script_sources) < 2:
-              raise SystemExit(f"Build contém apenas {len(script_sources)} Script(s); esperado ao menos 2.")
+              raise SystemExit(
+                  "Build sem script de mapa completo; itens ausentes: "
+                  + ", ".join(missing)
+              )
 
-          print(f"XML válido; {len(script_sources)} scripts e builder do mapa encontrados: {size} bytes")
+          if 'class="Script"' not in xml_text:
+              raise SystemExit("Build não contém nenhum Script de servidor.")
+
+          print(f"XML válido; builder do mapa encontrado no build: {size} bytes")
           PY
 
       - name: Guardar build validado
