@@ -92,7 +92,7 @@ end
 remote.OnClientEvent:Connect(function(message, senderOrStatus, detail)
 	if message then
 		showAnnouncement(message, senderOrStatus)
-	elseif isAdmin and detail then
+	elseif isAdmin and detail and statusLabel then
 		statusLabel.Text = detail
 		statusLabel.TextColor3 = senderOrStatus == "SUCESSO" and Color3.fromRGB(100, 230, 140) or Color3.fromRGB(255, 120, 120)
 	end
