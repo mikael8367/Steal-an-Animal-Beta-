@@ -42,9 +42,10 @@ jobs:
       - name: Verificar configuração Rojo
         run: |
           python -m json.tool default.project.json > /dev/null
-          test -d src/server
-          test -d src/client
-          test -d src/shared
+          test -d src/server-runtime
+          test -f src/server-runtime/Main.server.lua
+          test -d src/client-runtime
+          test -f src/client-runtime/Main.client.lua
 
       - name: Gerar arquivo do jogo
         run: |
@@ -52,7 +53,7 @@ jobs:
           rojo build default.project.json --output build/game.rbxlx
           test -s build/game.rbxlx
 
-      - name: Validar XML e tamanho do arquivo
+      - name: Validar hierarquia Roblox e mapa
         run: |
           python - <<'PY'
           import os
@@ -60,37 +61,62 @@ jobs:
 
           path = "build/game.rbxlx"
           size = os.path.getsize(path)
-          limit = 10 * 1024 * 1024
-
-          if size > limit:
+          if size > 10 * 1024 * 1024:
               raise SystemExit(f"Arquivo excede 10 MiB: {size} bytes")
 
           root = ET.parse(path).getroot()
           if root.tag != "roblox":
               raise SystemExit(f"Raiz XML inesperada: {root.tag}")
 
-          # O Rojo pode serializar o Source com estruturas XML diferentes.
-          # Validamos o conteúdo bruto do XML para não depender de um caminho/tag específico.
-          with open(path, "r", encoding="utf-8") as file:
-              xml_text = file.read()
+          def named_child(parent, class_name, name):
+              for item in parent.findall("./Item"):
+                  if item.attrib.get("class") != class_name:
+                      continue
+                  props = item.find("./Properties")
+                  if props is None:
+                      continue
+                  node = props.find("./string[@name='Name']")
+                  if node is not None and node.text == name:
+                      return item
+              return None
 
+          server = root.find("./Item[@class='ServerScriptService']")
+          if server is None:
+              raise SystemExit("ServerScriptService não existe na raiz do DataModel.")
+
+          builder = named_child(server, "Script", "Main")
+          if builder is None:
+              raise SystemExit("Script Main não está dentro de ServerScriptService.")
+
+          props = builder.find("./Properties")
+          source_node = props.find("./string[@name='Source']") if props is not None else None
+          source = source_node.text if source_node is not None and source_node.text else ""
           required = [
+              "TestBase",
               "CentralTestPlatform",
               "CentralTestSpawn",
-              "TestBase",
-              "RoubeMemeTestMapBuilt",
+              "Instance.new",
           ]
-          missing = [name for name in required if name not in xml_text]
+          missing = [token for token in required if token not in source]
           if missing:
-              raise SystemExit(
-                  "Build sem script de mapa completo; itens ausentes: "
-                  + ", ".join(missing)
-              )
+              raise SystemExit("Builder incompleto; faltando no Source: " + ", ".join(missing))
 
-          if 'class="Script"' not in xml_text:
-              raise SystemExit("Build não contém nenhum Script de servidor.")
+          if root.find("./Item[@class='Workspace']") is None:
+              raise SystemExit("Workspace não existe como serviço no DataModel.")
 
-          print(f"XML válido; builder do mapa encontrado no build: {size} bytes")
+          starter_player = root.find("./Item[@class='StarterPlayer']")
+          scripts = starter_player.find("./Item[@class='StarterPlayerScripts']") if starter_player is not None else None
+          if scripts is None or named_child(scripts, "LocalScript", "Main") is None:
+              raise SystemExit("LocalScript Main não está dentro de StarterPlayerScripts.")
+
+          for item in root.findall("./Item"):
+              if item.attrib.get("class") == "Script":
+                  props = item.find("./Properties")
+                  name_node = props.find("./string[@name='Name']") if props is not None else None
+                  if name_node is not None and name_node.text in ("ServerScriptService", "Workspace"):
+                      raise SystemExit("Foi encontrado Script solto na raiz com nome de serviço.")
+
+          print(f"Hierarquia Roblox validada; builder do mapa e cliente encontrados. Build: {size} bytes.")
           PY
 
       - name: Guardar build validado
