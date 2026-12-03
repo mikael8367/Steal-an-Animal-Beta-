@@ -149,8 +149,118 @@ announcementRemote.OnServerEvent:Connect(function(player, rawMessage)
 	announcementRemote:FireClient(player, nil, "SUCESSO", "Mensagem global enviada.")
 end)
 
+
+-- Moderação manual pelo painel: autorização, alvo e parâmetros são validados no servidor.
+local moderationRemote = ReplicatedStorage:FindFirstChild("AdminModeration")
+if moderationRemote and not moderationRemote:IsA("RemoteEvent") then
+	error("[Admin] AdminModeration existe, mas não é RemoteEvent.")
+end
+if not moderationRemote then
+	moderationRemote = Instance.new("RemoteEvent")
+	moderationRemote.Name = "AdminModeration"
+	moderationRemote.Parent = ReplicatedStorage
+end
+
+local moderationLastCall = {}
+local MODERATION_COOLDOWN = 2
+local ALLOWED_BAN_DURATIONS = {
+	[3600] = true,
+	[86400] = true,
+	[604800] = true,
+	[-1] = true,
+}
+
+moderationRemote.OnServerEvent:Connect(function(admin, action, targetUserId, rawReason, duration)
+	if not admin or admin.Parent ~= Players or not isAdmin(admin) then
+		if admin and admin.Parent == Players then
+			registerUnauthorizedRemoteAttempt(admin)
+		end
+		return
+	end
+
+	local now = os.clock()
+	if moderationLastCall[admin] and now - moderationLastCall[admin] < MODERATION_COOLDOWN then
+		moderationRemote:FireClient(admin, false, "Aguarde antes de executar outra ação.")
+		return
+	end
+	moderationLastCall[admin] = now
+
+	if action ~= "kick" and action ~= "ban" then
+		moderationRemote:FireClient(admin, false, "Ação de moderação inválida.")
+		return
+	end
+	if typeof(targetUserId) ~= "number" or targetUserId <= 0 or targetUserId % 1 ~= 0 then
+		moderationRemote:FireClient(admin, false, "Jogador selecionado inválido.")
+		return
+	end
+
+	local target = Players:GetPlayerByUserId(targetUserId)
+	if not target then
+		moderationRemote:FireClient(admin, false, "Esse jogador não está mais no servidor.")
+		return
+	end
+	if target == admin or isAdmin(target) then
+		moderationRemote:FireClient(admin, false, "Você não pode punir esse administrador.")
+		return
+	end
+
+	if typeof(rawReason) ~= "string" then rawReason = "" end
+	local reason = string.sub(string.gsub(rawReason, "^%s*(.-)%s*$", "%1"), 1, 120)
+	if #reason == 0 then reason = "Quebra das regras do jogo" end
+
+	local filterOk, filteredOrError = pcall(function()
+		local result = TextService:FilterStringAsync(reason, admin.UserId)
+		return result:GetNonChatStringForBroadcastAsync()
+	end)
+	if not filterOk or typeof(filteredOrError) ~= "string" or #filteredOrError == 0 then
+		moderationRemote:FireClient(admin, false, "Não foi possível validar o motivo. Tente novamente.")
+		warn("[Admin] Filtro de motivo falhou: " .. tostring(filteredOrError))
+		return
+	end
+	local filteredReason = string.sub(filteredOrError, 1, 120)
+
+	if action == "kick" then
+		local ok, err = pcall(function()
+			target:Kick("Você foi expulso da experiência. Motivo: " .. filteredReason)
+		end)
+		if not ok then
+			warn("[Admin] Falha ao expulsar " .. target.Name .. ": " .. tostring(err))
+			moderationRemote:FireClient(admin, false, "Não foi possível expulsar o jogador.")
+			return
+		end
+		warn(("[Admin] %s expulsou %s (%d). Motivo: %s"):format(admin.Name, target.Name, target.UserId, filteredReason))
+		moderationRemote:FireClient(admin, true, "Jogador expulso: " .. target.Name)
+		return
+	end
+
+	if typeof(duration) ~= "number" or not ALLOWED_BAN_DURATIONS[duration] then
+		moderationRemote:FireClient(admin, false, "Duração de banimento inválida.")
+		return
+	end
+
+	local banOk, banError = pcall(function()
+		Players:BanAsync({
+			UserIds = { target.UserId },
+			Duration = duration,
+			DisplayReason = "Banimento administrativo: " .. filteredReason,
+			PrivateReason = ("Painel administrativo | Admin: %s (%d) | Motivo: %s"):format(admin.Name, admin.UserId, filteredReason),
+			ExcludeAltAccounts = false,
+			ApplyToUniverse = true,
+		})
+	end)
+	if not banOk then
+		warn("[Admin] BanAsync falhou para " .. target.Name .. ": " .. tostring(banError))
+		moderationRemote:FireClient(admin, false, "O Roblox recusou o banimento. Confira BanningEnabled.")
+		return
+	end
+
+	warn(("[Admin] %s baniu %s (%d) por %s segundos. Motivo: %s"):format(admin.Name, target.Name, target.UserId, tostring(duration), filteredReason))
+	moderationRemote:FireClient(admin, true, "Banimento aplicado: " .. target.Name)
+end)
+
 Players.PlayerRemoving:Connect(function(player)
 	lastAnnouncementAt[player] = nil
+	moderationLastCall[player] = nil
 	lastRemoteCallAt[player] = nil
 	lastUnauthorizedLogAt[player] = nil
 	unauthorizedAttempts[player] = nil
