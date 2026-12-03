@@ -123,10 +123,7 @@ local function formatValue(value)
   if value % 1 == 0 then return tostring(math.floor(value)) end
   return string.format('%.1f', value)
  end
- if typeof(value) == 'string' and value ~= '' then
-  if #value > 12 then return string.sub(value, 1, 11) .. '…' end
-  return value
- end
+ if typeof(value) == 'string' and value ~= '' then return string.sub(value, 1, 12) end
  return '—'
 end
 local function setStat(key, value)
@@ -195,12 +192,14 @@ local function updateLayout()
  scaler.Scale = scale
  panel.Size = UDim2.new(0.92 / scale, 0, 0, 250)
 end
-local camera = Workspace.CurrentCamera
-if camera then camera:GetPropertyChangedSignal('ViewportSize'):Connect(updateLayout) end
-Workspace:GetPropertyChangedSignal('CurrentCamera'):Connect(function()
- local nextCamera = Workspace.CurrentCamera
- if nextCamera then nextCamera:GetPropertyChangedSignal('ViewportSize'):Connect(updateLayout); updateLayout() end
-end)
+local cameraConnection
+local function bindCamera(camera)
+ if cameraConnection then cameraConnection:Disconnect(); cameraConnection = nil end
+ if camera then cameraConnection = camera:GetPropertyChangedSignal('ViewportSize'):Connect(updateLayout) end
+ updateLayout()
+end
+Workspace:GetPropertyChangedSignal('CurrentCamera'):Connect(function() bindCamera(Workspace.CurrentCamera) end)
+bindCamera(Workspace.CurrentCamera)
 refreshLeaderstats()
 refreshAttributes()
 updateLayout()
