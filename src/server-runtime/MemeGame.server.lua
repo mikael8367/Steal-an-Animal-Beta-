@@ -89,16 +89,32 @@ local function makeBase(i,c,out)
  end end
  local gate=out.Z>0 and "north" or "south"
  for _,side in ipairs({"north","south","west","east"}) do edge(m,x,z,side,gate) end
- local sign=part(m,"BaseSign",Vector3.new(11,1,1),Vector3.new(x,5.5,z-D/2+2),Color3.fromRGB(70,174,35),Enum.Material.SmoothPlastic,false)
+ -- Entrada com arco e placa voltada para o corredor central.
+ local gateDir=-out.Z
+ local gateZ=z+gateDir*(D/2)
+ for _,side in ipairs({-1,1}) do
+  local post=part(m,"GateColumn",Vector3.new(.85,5,.85),Vector3.new(x+side*(GATE/2+.3),3,gateZ),Color3.fromRGB(27,27,27),Enum.Material.SmoothPlastic,false)
+  post.CanQuery=false
+  local cap=part(m,"GateCap",Vector3.new(1.2,.3,1.2),Vector3.new(x+side*(GATE/2+.3),5.65,gateZ),Color3.fromRGB(247,247,240),Enum.Material.SmoothPlastic,false)
+  cap.CanQuery=false
+ end
+ local header=part(m,"GateHeader",Vector3.new(GATE+1.5,.45,.8),Vector3.new(x,5.7,gateZ),Color3.fromRGB(245,245,240),Enum.Material.SmoothPlastic,false) header.CanQuery=false
+ part(m,"EntryStep",Vector3.new(10,.6,2),Vector3.new(x,.05,gateZ+gateDir),Color3.fromRGB(224,224,212),Enum.Material.SmoothPlastic,true)
+ local sign=part(m,"BaseSign",Vector3.new(11,1,.8),Vector3.new(x,6.25,gateZ),Color3.fromRGB(70,174,35),Enum.Material.SmoothPlastic,false)
  local signText=label(sign,"BASE "..i.."  •  LIVRE",Color3.new(1,1,1),220)
  local spawn=part(m,"BaseSpawn",Vector3.new(6,.35,6),Vector3.new(x,.8,z-8),Color3.fromRGB(110,223,52),Enum.Material.SmoothPlastic,false) spawn.Transparency=.25
  local altar=part(m,"DeliveryAltar",Vector3.new(7,2,7),Vector3.new(x,1.5,z+11),Color3.fromRGB(235,231,211),Enum.Material.SmoothPlastic,true) label(altar,"GUARDAR MEMES • GERAM MOEDAS",Color3.new(1,1,1),235)
  local dp=prompt(altar,"Entregar","Sua base",11,.35)
- part(m,"TreadmillPlatform",Vector3.new(BW+2,1,BL+2),Vector3.new(x,1.35,z+3),Color3.fromRGB(55,55,55),Enum.Material.Metal,true)
- local belt=part(m,"TreadmillBelt",Vector3.new(BW,.25,BL),Vector3.new(x,1.98,z+3),Color3.fromRGB(32,32,32),Enum.Material.Metal,true)
- for n=-2,2 do part(m,"BeltStripe",Vector3.new(BW-1,.08,.2),Vector3.new(x,2.13,z+3+n*2.2),Color3.fromRGB(230,230,230),Enum.Material.SmoothPlastic,false) end
+ -- Esteira no espaço ao lado direito da base, acessível pelo corredor.
+ local treadX=x+26
+ local treadZ=z
+ part(m,"TreadmillPlatform",Vector3.new(BW+2,1,BL+2),Vector3.new(treadX,1.35,treadZ),Color3.fromRGB(55,55,55),Enum.Material.Metal,true)
+ local belt=part(m,"TreadmillBelt",Vector3.new(BW,.25,BL),Vector3.new(treadX,1.98,treadZ),Color3.fromRGB(32,32,32),Enum.Material.Metal,true)
+ for n=-2,2 do local stripe=part(m,"BeltStripe",Vector3.new(BW-1,.08,.2),Vector3.new(treadX,2.13,treadZ+n*2.2),Color3.fromRGB(230,230,230),Enum.Material.SmoothPlastic,false) stripe.CanQuery=false end
+ -- Degrau fora da área de corrida para subir sem obstruir o equipamento.
+ part(m,"TreadmillStep",Vector3.new(8,1.2,2),Vector3.new(treadX,.1,treadZ+gateDir*8),Color3.fromRGB(190,190,185),Enum.Material.SmoothPlastic,true)
  label(belt,"CORRA AQUI • GANHE VELOCIDADE PERMANENTE",Color3.new(1,1,1),260)
- local console=part(m,"UpgradeConsole",Vector3.new(3,4,3),Vector3.new(x+12,2.5,z+4),Color3.fromRGB(59,194,40),Enum.Material.SmoothPlastic,true) label(console,"MELHORAR ESTEIRA",Color3.new(1,1,1),180)
+ local console=part(m,"UpgradeConsole",Vector3.new(3,4,3),Vector3.new(treadX,2.5,treadZ+gateDir*11.5),Color3.fromRGB(59,194,40),Enum.Material.SmoothPlastic,true) label(console,"MELHORAR ESTEIRA",Color3.new(1,1,1),180)
  local up=prompt(console,"Treinar / melhorar","Esteira",10,.45)
  local baseConsole=part(m,"BaseUpgradeConsole",Vector3.new(3,4,3),Vector3.new(x-12,2.5,z+4),Color3.fromRGB(255,185,52),Enum.Material.SmoothPlastic,true) label(baseConsole,"MELHORAR BASE",Color3.new(1,1,1),180)
  local baseUp=prompt(baseConsole,"Melhorar","Capacidade da base",10,.45)
@@ -546,7 +562,8 @@ task.spawn(function()
     for _,item in ipairs(inv:GetChildren()) do if item:IsA("StringValue") and item:GetAttribute("Stored")==true then accrued=accrued+(tonumber(item:GetAttribute("Income")) or 0) end end
     st.incomeRemainder=st.incomeRemainder+accrued
     local whole=math.floor(st.incomeRemainder) if whole>0 then coins.Value=coins.Value+whole st.incomeRemainder=st.incomeRemainder-whole end
-    endend
+    end
+   end
   task.wait(1)
  end
 end)
