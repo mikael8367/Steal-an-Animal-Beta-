@@ -112,6 +112,13 @@ jobs:
               "lastUnauthorizedLogAt",
               "REMOTE_CALL_INTERVAL",
               "UserId",
+              "AntiExploit",
+              "BanHistoryStore",
+              "UpdateAsync",
+              "UNAUTHORIZED_ATTEMPTS_TO_CONFIRM",
+              "Players:BanAsync",
+              "86400",
+              "604800",
           ]
           missing = [token for token in required if token not in source]
           if missing:
