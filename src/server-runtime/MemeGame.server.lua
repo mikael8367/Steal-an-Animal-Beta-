@@ -147,7 +147,7 @@ local function setup(p)
  local function bind(sig,fn) st.connections[#st.connections+1]=sig:Connect(fn) end
  bind(plot.dp.Triggered,function(who) if who~=p or states[p]~=st or not near(p,plot.altar,11) or st.count==0 then return end local c=stat(p,"Coins") if not c then return end c.Value=c.Value+st.value st.count=0 st.value=0 st.zone=nil p:SetAttribute("CollectedMemes",0) end)
  bind(plot.up.Triggered,function(who) if who~=p or states[p]~=st or not near(p,plot.console,10) or st.level>=MAX_LEVEL then return end local c=stat(p,"Coins") if not c then return end local cost=20+st.level*25 if c.Value<cost then return end c.Value=c.Value-cost st.level=st.level+1 p:SetAttribute("TreadmillLevel",st.level) local v=stat(p,"Speed") if v then v.Value=BASE_SPEED+st.level*STEP end plot.up.ObjectText=st.level==MAX_LEVEL and "Nivel maximo" or "Esteira • proximo nivel "..(20+st.level*25).." moedas" end)
- local function spawnCharacter(char) task.spawn(function() local h=char:WaitForChild("Humanoid",8) local r=char:WaitForChild("HumanoidRootPart",8) if not h or not r or states[p]~=st or not plot.model.Parent then return end h.WalkSpeed=BASE_SPEED h.JumpPower=50 char:PivotTo(CFrame.new(plot.center.X,4,plot.center.Z-8))
+ local function spawnCharacter(char) task.spawn(function() local h=char:WaitForChild("Humanoid",8) local r=char:WaitForChild("HumanoidRootPart",8) if not h or not r or states[p]~=st or not plot.model.Parent then return end h.WalkSpeed=BASE_SPEED+st.level*STEP h.JumpPower=50 char:PivotTo(CFrame.new(plot.center.X,4,plot.center.Z-8))
   movementGuard[p]={position=r.Position, sampledAt=os.clock(), graceUntil=os.clock()+5, strikes=0}
  end) end
  st.connections[#st.connections+1]=p.CharacterAdded:Connect(spawnCharacter) if p.Character then spawnCharacter(p.Character) end
@@ -160,11 +160,7 @@ task.spawn(function()
    local r=getRoot(p)
    local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
    if r and h then
-    local b=st.plot.belt
-    local on=math.abs(r.Position.X-b.Position.X)<=BW/2
-     and math.abs(r.Position.Z-b.Position.Z)<=BL/2
-     and r.Position.Y>b.Position.Y and r.Position.Y<b.Position.Y+6
-    local expectedSpeed=on and (BASE_SPEED+st.level*STEP) or BASE_SPEED
+    local expectedSpeed=BASE_SPEED+st.level*STEP
     if math.abs(h.WalkSpeed-expectedSpeed)>0.1 then
      h.WalkSpeed=expectedSpeed
     end
