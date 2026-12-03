@@ -99,6 +99,9 @@ jobs:
               "CentralTestPlatform",
               "CentralTestSpawn",
               "Instance.new",
+              "MessagingService:SubscribeAsync",
+              "TeleportService:TeleportAsync",
+              "roube-meme-live-update",
           ]
           missing = [token for token in required if token not in source]
           if missing:
@@ -119,7 +122,7 @@ jobs:
                   if name_node is not None and name_node.text in ("ServerScriptService", "Workspace"):
                       raise SystemExit("Foi encontrado Script solto na raiz com nome de serviço.")
 
-          print(f"Hierarquia Roblox validada; builder do mapa e cliente encontrados. Build: {size} bytes.")
+          print(f"Hierarquia Roblox validada; builder, cliente e listener ao vivo encontrados. Build: {size} bytes.")
           PY
 
       - name: Guardar build validado
@@ -196,6 +199,39 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Publicação concluída. Versão: $version"
 
+      - name: Avisar servidores ativos para migrar jogadores
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          PUBLISHED_VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          set -euo pipefail
+          payload="$(python - <<'PY'
+          import json, os
+          print(json.dumps({
+              "topic": "roube-meme-live-update",
+              "message": os.environ["PUBLISHED_VERSION"]
+          }))
+          PY
+          )"
+
+          http_code="$(curl --silent --show-error \
+            --output /tmp/roblox-live-update-response.txt \
+            --write-out "%{http_code}" \
+            --request POST \
+            "https://apis.roblox.com/cloud/v2/universes/$ROBLOX_UNIVERSE_ID:publishMessage" \
+            --header "x-api-key: $ROBLOX_API_KEY" \
+            --header "Content-Type: application/json" \
+            --data "$payload")"
+
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::A versão foi publicada, mas o aviso aos servidores ativos falhou (HTTP $http_code)."
+            cat /tmp/roblox-live-update-response.txt
+            exit 1
+          fi
+
+          echo "Aviso enviado aos servidores ativos para migração à versão $PUBLISHED_VERSION."
+
       - name: Resumo da publicação
         if: success()
         run: |
@@ -203,6 +239,7 @@ jobs:
             echo "## Publicação Roblox concluída"
             echo ""
             echo "- Versão publicada: ${{ steps.publish.outputs.version }}"
+            echo "- Migração dos servidores ativos: aviso enviado"
             echo "- Commit: ${GITHUB_SHA}"
             echo "- Arquivo: build/game.rbxlx"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -211,9 +248,9 @@ jobs:
         if: failure()
         run: |
           {
-            echo "## Falha na publicação"
+            echo "## Falha na publicação ou no aviso de atualização"
             echo ""
-            echo "Confira os logs. Verifique os IDs, o escopo universe-places:write da chave Open Cloud e se o Place ID pertence ao Universe ID configurado."
+            echo "Confira os logs. Verifique os IDs, os escopos universe-places:write e universe-messaging-service:publish da chave Open Cloud e se o Place ID pertence ao Universe ID configurado."
           } >> "$GITHUB_STEP_SUMMARY"
 
   skipped:
