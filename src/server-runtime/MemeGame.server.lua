@@ -173,9 +173,15 @@ task.spawn(function()
      local elapsed=now-guard.sampledAt
      if elapsed>=0.1 and elapsed<=1.5 then
       local delta=r.Position-guard.position
-      local horizontalSpeed=Vector3.new(delta.X,0,delta.Z).Magnitude/elapsed
+      local horizontalDistance=Vector3.new(delta.X,0,delta.Z).Magnitude
+      local horizontalSpeed=horizontalDistance/elapsed
       local verticalSpeed=r.AssemblyLinearVelocity.Y
+      -- Detecta deslocamentos instantâneos incompatíveis com a velocidade
+      -- máxima legítima da melhoria atual, além de saltos grandes de posição.
+      local teleportDistanceLimit=expectedSpeed*elapsed*2+8
       local impossibleTeleport=delta.Magnitude>100
+       or horizontalDistance>teleportDistanceLimit
+       or math.abs(delta.Y)>30
 
       -- Detecta voo sustentado sem confundir um pulo ou uma queda normal.
       local airborne=h.FloorMaterial==Enum.Material.Air
