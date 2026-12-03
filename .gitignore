@@ -1,0 +1,12 @@
+# Rojo/build outputs
+/build/
+/sourcemap.json
+
+# Rokit local state
+.rokit/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
