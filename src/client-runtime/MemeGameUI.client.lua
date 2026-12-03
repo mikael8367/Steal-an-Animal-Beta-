@@ -1,13 +1,23 @@
--- Mobile-friendly informational HUD. Reads game data only; never captures touch input.
+-- Mobile-friendly HUD and shop. UI never captures touch input outside its buttons.
 local Players = game:GetService('Players')
+local ReplicatedStorage = game:GetService('ReplicatedStorage')
 local Workspace = game:GetService('Workspace')
 local player = Players.LocalPlayer
 if not player then return end
 local playerGui = player:WaitForChild('PlayerGui')
 local GUI_NAME = 'MemeGameMobileHUD'
-if playerGui:FindFirstChild(GUI_NAME) then return end
+local existingGui = playerGui:FindFirstChild(GUI_NAME)
+if existingGui then existingGui:Destroy() end
 
-local COLORS = { panel = Color3.fromRGB(20, 25, 39), stroke = Color3.fromRGB(83, 111, 159), card = Color3.fromRGB(34, 43, 62), accent = Color3.fromRGB(92, 221, 181), text = Color3.fromRGB(246, 248, 255), muted = Color3.fromRGB(181, 192, 211) }
+local COLORS = {
+ panel = Color3.fromRGB(20, 25, 39), stroke = Color3.fromRGB(83, 111, 159),
+ card = Color3.fromRGB(34, 43, 62), accent = Color3.fromRGB(92, 221, 181),
+ text = Color3.fromRGB(246, 248, 255), muted = Color3.fromRGB(181, 192, 211),
+ selected = Color3.fromRGB(57, 110, 100), disabled = Color3.fromRGB(74, 78, 91),
+ warning = Color3.fromRGB(255, 188, 96),
+}
+local CAPACITY_BY_LEVEL = { [1] = 5, [2] = 7, [3] = 13 }
+local NEARBY_RADIUS = 50
 local function corner(parent, radius)
  local item = Instance.new('UICorner')
  item.CornerRadius = UDim.new(0, radius)
@@ -36,6 +46,43 @@ local function label(parent, name, text, size, position, font, color)
  item.Parent = parent
  return item
 end
+local function button(parent, name, text, size, position)
+ local item = Instance.new('TextButton')
+ item.Name = name
+ item.Size = size
+ item.Position = position
+ item.BackgroundColor3 = COLORS.card
+ item.BorderSizePixel = 0
+ item.Font = Enum.Font.GothamBold
+ item.Text = text
+ item.TextColor3 = COLORS.text
+ item.TextScaled = true
+ item.TextWrapped = true
+ item.AutoButtonColor = true
+ item.Active = true
+ item.Selectable = true
+ item.ZIndex = 3
+ local limit = Instance.new('UITextSizeConstraint')
+ limit.MinTextSize = 10
+ limit.MaxTextSize = 17
+ limit.Parent = item
+ corner(item, 9)
+ item.Parent = parent
+ return item
+end
+local function formatValue(value)
+ if typeof(value) == 'number' then
+  if value ~= value or math.abs(value) == math.huge then return '—' end
+  if value % 1 == 0 then return tostring(math.floor(value)) end
+  return string.format('%.1f', value)
+ end
+ if typeof(value) == 'string' and value ~= '' then return string.sub(value, 1, 12) end
+ return 'Aguardando'
+end
+local function safeNumber(value)
+ if typeof(value) ~= 'number' or value ~= value or math.abs(value) == math.huge then return nil end
+ return value
+end
 
 local gui = Instance.new('ScreenGui')
 gui.Name = GUI_NAME
@@ -48,7 +95,7 @@ local panel = Instance.new('Frame')
 panel.Name = 'InfoPanel'
 panel.AnchorPoint = Vector2.new(0.5, 0)
 panel.Position = UDim2.new(0.5, 0, 0, 10)
-panel.Size = UDim2.new(0.92, 0, 0, 250)
+panel.Size = UDim2.new(0.92, 0, 0, 218)
 panel.BackgroundColor3 = COLORS.panel
 panel.BackgroundTransparency = 0.08
 panel.BorderSizePixel = 0
@@ -56,141 +103,530 @@ panel.Active = false
 panel.Selectable = false
 panel.Parent = gui
 corner(panel, 16)
-local stroke = Instance.new('UIStroke')
-stroke.Color = COLORS.stroke
-stroke.Thickness = 1.25
-stroke.Transparency = 0.2
-stroke.Parent = panel
+local panelStroke = Instance.new('UIStroke')
+panelStroke.Color = COLORS.stroke
+panelStroke.Thickness = 1.25
+panelStroke.Transparency = 0.2
+panelStroke.Parent = panel
 local padding = Instance.new('UIPadding')
-padding.PaddingTop = UDim.new(0, 10)
-padding.PaddingBottom = UDim.new(0, 10)
+padding.PaddingTop = UDim.new(0, 8)
+padding.PaddingBottom = UDim.new(0, 8)
 padding.PaddingLeft = UDim.new(0, 12)
 padding.PaddingRight = UDim.new(0, 12)
 padding.Parent = panel
-local title = label(panel, 'Title', 'ROUBE UM MEME', UDim2.new(1, 0, 0, 27), UDim2.new(0, 0, 0, 0), Enum.Font.GothamBold, COLORS.accent)
+local title = label(panel, 'Title', 'ROUBE UM MEME', UDim2.new(1, 0, 0, 25), UDim2.new(0, 0, 0, 0), Enum.Font.GothamBold, COLORS.accent)
 title.TextXAlignment = Enum.TextXAlignment.Center
-
-local row = Instance.new('Frame')
-row.Name = 'Stats'
-row.BackgroundTransparency = 1
-row.BorderSizePixel = 0
-row.Position = UDim2.new(0, 0, 0, 34)
-row.Size = UDim2.new(1, 0, 0, 51)
-row.Active = false
-row.Parent = panel
-local layout = Instance.new('UIListLayout')
-layout.FillDirection = Enum.FillDirection.Horizontal
-layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-layout.VerticalAlignment = Enum.VerticalAlignment.Center
-layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Padding = UDim.new(0, 6)
-layout.Parent = row
+local statsRow = Instance.new('Frame')
+statsRow.Name = 'Stats'
+statsRow.BackgroundTransparency = 1
+statsRow.BorderSizePixel = 0
+statsRow.Position = UDim2.new(0, 0, 0, 31)
+statsRow.Size = UDim2.new(1, 0, 0, 42)
+statsRow.Active = false
+statsRow.Parent = panel
+local statsLayout = Instance.new('UIListLayout')
+statsLayout.FillDirection = Enum.FillDirection.Horizontal
+statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+statsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+statsLayout.Padding = UDim.new(0, 7)
+statsLayout.Parent = statsRow
 local values = {}
-local definitions = { { key = 'coins', title = 'MOEDAS' }, { key = 'speed', title = 'VELOCIDADE' }, { key = 'memes', title = 'MEMES' }, { key = 'level', title = 'ESTEIRA' } }
-for index, definition in ipairs(definitions) do
+for index, definition in ipairs({ { key = 'memes', title = 'MEMES' }, { key = 'level', title = 'ESTEIRA' } }) do
  local card = Instance.new('Frame')
  card.Name = definition.key .. 'Card'
  card.LayoutOrder = index
- card.Size = UDim2.new(0.25, -5, 1, 0)
+ card.Size = UDim2.new(0.5, -4, 1, 0)
  card.BackgroundColor3 = COLORS.card
- card.BackgroundTransparency = 0.05
  card.BorderSizePixel = 0
  card.Active = false
  card.Selectable = false
- card.Parent = row
- corner(card, 10)
- local heading = label(card, 'Label', definition.title, UDim2.new(1, -8, 0.38, 0), UDim2.new(0, 4, 0, 3), Enum.Font.GothamBold, COLORS.muted)
+ card.Parent = statsRow
+ corner(card, 9)
+ local heading = label(card, 'Label', definition.title, UDim2.new(1, -8, 0.4, 0), UDim2.new(0, 4, 0, 2), Enum.Font.GothamBold, COLORS.muted)
  heading.TextXAlignment = Enum.TextXAlignment.Center
- local value = label(card, 'Value', '—', UDim2.new(1, -8, 0.52, 0), UDim2.new(0, 4, 0.42, 0), Enum.Font.GothamBold, COLORS.text)
+ local value = label(card, 'Value', 'Aguardando', UDim2.new(1, -8, 0.5, 0), UDim2.new(0, 4, 0.44, 0), Enum.Font.GothamBold, COLORS.text)
  value.TextXAlignment = Enum.TextXAlignment.Center
  values[definition.key] = value
 end
-label(panel, 'HelpHeading', 'COMO JOGAR', UDim2.new(1, 0, 0, 19), UDim2.new(0, 0, 0, 93), Enum.Font.GothamBold, COLORS.accent)
-local instructions = label(panel, 'Instructions', '', UDim2.new(1, 0, 0, 105), UDim2.new(0, 0, 0, 115), Enum.Font.GothamMedium, COLORS.text)
-instructions.Text = table.concat({ '• Pegue memes pelo mapa e fuja das criaturas.', '• Leve os memes até sua base.', '• Corra na esteira para ganhar velocidade.', '• Use o prompt da esteira para melhorá-la.' }, string.char(10))
+local helpHeading = label(panel, 'HelpHeading', 'COMO JOGAR', UDim2.new(1, 0, 0, 17), UDim2.new(0, 0, 0, 79), Enum.Font.GothamBold, COLORS.accent)
+local instructions = label(panel, 'Instructions', '', UDim2.new(1, 0, 0, 68), UDim2.new(0, 0, 0, 98), Enum.Font.GothamMedium, COLORS.text)
+instructions.Text = table.concat({ '• Pegue memes pelo mapa e fuja das criaturas.', '• Leve os memes até sua base.', '• Corra na esteira para ganhar velocidade.' }, string.char(10))
 instructions.TextXAlignment = Enum.TextXAlignment.Left
 instructions.TextYAlignment = Enum.TextYAlignment.Top
 instructions.TextScaled = false
-instructions.TextSize = 14
-local footer = label(panel, 'Footer', 'Painel informativo — toque e prompts continuam livres', UDim2.new(1, 0, 0, 17), UDim2.new(0, 0, 1, -17), Enum.Font.Gotham, COLORS.muted)
-footer.TextXAlignment = Enum.TextXAlignment.Center
-footer.TextScaled = false
-footer.TextSize = 10
+instructions.TextSize = 13
+local resetLabel = label(panel, 'ResetTimer', 'Reinício da área: aguardando dados', UDim2.new(1, 0, 0, 19), UDim2.new(0, 0, 1, -20), Enum.Font.GothamBold, COLORS.muted)
+resetLabel.TextXAlignment = Enum.TextXAlignment.Center
+resetLabel.TextScaled = false
+resetLabel.TextSize = 11
+local shopToggle = button(gui, 'ShopToggle', 'LOJA', UDim2.new(0, 126, 0, 38), UDim2.new(0.5, 0, 0, 236))
+shopToggle.AnchorPoint = Vector2.new(0.5, 0)
+shopToggle.BackgroundColor3 = COLORS.selected
+local bottomStats = Instance.new('Frame')
+bottomStats.Name = 'CoinsAndSpeed'
+bottomStats.AnchorPoint = Vector2.new(1, 1)
+bottomStats.Position = UDim2.new(1, -12, 1, -104)
+bottomStats.Size = UDim2.new(0, 190, 0, 42)
+bottomStats.BackgroundColor3 = COLORS.panel
+bottomStats.BackgroundTransparency = 0.08
+bottomStats.BorderSizePixel = 0
+bottomStats.Active = false
+bottomStats.Selectable = false
+bottomStats.Parent = gui
+corner(bottomStats, 12)
+local bottomStroke = Instance.new('UIStroke')
+bottomStroke.Color = COLORS.stroke
+bottomStroke.Thickness = 1
+bottomStroke.Transparency = 0.25
+bottomStroke.Parent = bottomStats
+local coinsValue = label(bottomStats, 'CoinsValue', 'Moedas: …', UDim2.new(0.5, -8, 1, -8), UDim2.new(0, 8, 0, 4), Enum.Font.GothamBold, COLORS.accent)
+coinsValue.TextXAlignment = Enum.TextXAlignment.Center
+local speedValue = label(bottomStats, 'SpeedValue', 'Vel.: …', UDim2.new(0.5, -8, 1, -8), UDim2.new(0.5, 0, 0, 4), Enum.Font.GothamBold, COLORS.text)
+speedValue.TextXAlignment = Enum.TextXAlignment.Center
 
-local function formatValue(value)
- if typeof(value) == 'number' then
-  if value ~= value or math.abs(value) == math.huge then return '—' end
-  if value % 1 == 0 then return tostring(math.floor(value)) end
-  return string.format('%.1f', value)
- end
- if typeof(value) == 'string' and value ~= '' then return string.sub(value, 1, 12) end
- return '—'
-end
-local function setStat(key, value)
- local target = values[key]
- if target then target.Text = formatValue(value) end
-end
-local function refreshAttributes()
- setStat('memes', player:GetAttribute('CollectedMemes'))
- setStat('level', player:GetAttribute('TreadmillLevel'))
-end
+-- The shop has no full-screen input shield; only its buttons receive taps.
+local shop = Instance.new('Frame')
+shop.Name = 'ShopPanel'
+shop.AnchorPoint = Vector2.new(0.5, 0.5)
+shop.Position = UDim2.new(0.5, 0, 0.52, 0)
+shop.Size = UDim2.new(0.92, 0, 0, 388)
+shop.BackgroundColor3 = COLORS.panel
+shop.BackgroundTransparency = 0.03
+shop.BorderSizePixel = 0
+shop.Active = false
+shop.Selectable = false
+shop.Visible = false
+shop.ZIndex = 2
+shop.Parent = gui
+corner(shop, 15)
+local shopStroke = Instance.new('UIStroke')
+shopStroke.Color = COLORS.stroke
+shopStroke.Thickness = 1.4
+shopStroke.Parent = shop
+local shopTitle = label(shop, 'ShopTitle', 'LOJA', UDim2.new(1, -46, 0, 28), UDim2.new(0, 12, 0, 8), Enum.Font.GothamBold, COLORS.accent)
+shopTitle.ZIndex = 3
+local closeButton = button(shop, 'CloseShop', '✕', UDim2.new(0, 34, 0, 32), UDim2.new(1, -42, 0, 6))
+closeButton.ZIndex = 4
+local baseInfo = label(shop, 'BaseInfo', 'Base: aguardando dados', UDim2.new(1, -20, 0, 20), UDim2.new(0, 10, 0, 40), Enum.Font.Gotham, COLORS.muted)
+baseInfo.ZIndex = 3
+local baseUpgrade = button(shop, 'UpgradeBase', 'Melhorar base', UDim2.new(0.48, -5, 0, 40), UDim2.new(0, 10, 0, 64))
+local treadmillUpgrade = button(shop, 'UpgradeTreadmill', 'Melhorar esteira', UDim2.new(0.48, -5, 0, 40), UDim2.new(0.52, 0, 0, 64))
+baseUpgrade.ZIndex = 3
+treadmillUpgrade.ZIndex = 3
+local inventoryHeading = label(shop, 'InventoryHeading', 'Memes guardados — selecione um', UDim2.new(1, -18, 0, 19), UDim2.new(0, 10, 0, 112), Enum.Font.GothamBold, COLORS.text)
+inventoryHeading.ZIndex = 3
+local inventoryList = Instance.new('ScrollingFrame')
+inventoryList.Name = 'InventoryList'
+inventoryList.Position = UDim2.new(0, 10, 0, 134)
+inventoryList.Size = UDim2.new(1, -20, 0, 82)
+inventoryList.BackgroundColor3 = COLORS.card
+inventoryList.BackgroundTransparency = 0.1
+inventoryList.BorderSizePixel = 0
+inventoryList.ScrollBarThickness = 5
+inventoryList.CanvasSize = UDim2.new(0, 0, 0, 0)
+inventoryList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+inventoryList.ScrollingDirection = Enum.ScrollingDirection.Y
+inventoryList.Active = true
+inventoryList.ZIndex = 3
+inventoryList.Parent = shop
+corner(inventoryList, 8)
+local inventoryLayout = Instance.new('UIListLayout')
+inventoryLayout.Padding = UDim.new(0, 4)
+inventoryLayout.SortOrder = Enum.SortOrder.LayoutOrder
+inventoryLayout.Parent = inventoryList
+local inventoryPadding = Instance.new('UIPadding')
+inventoryPadding.PaddingTop = UDim.new(0, 4)
+inventoryPadding.PaddingBottom = UDim.new(0, 4)
+inventoryPadding.PaddingLeft = UDim.new(0, 4)
+inventoryPadding.PaddingRight = UDim.new(0, 4)
+inventoryPadding.Parent = inventoryList
+local playersHeading = label(shop, 'PlayersHeading', 'Jogadores próximos (até 50 studs)', UDim2.new(1, -18, 0, 19), UDim2.new(0, 10, 0, 222), Enum.Font.GothamBold, COLORS.text)
+playersHeading.ZIndex = 3
+local playersList = Instance.new('ScrollingFrame')
+playersList.Name = 'NearbyPlayers'
+playersList.Position = UDim2.new(0, 10, 0, 244)
+playersList.Size = UDim2.new(1, -20, 0, 76)
+playersList.BackgroundColor3 = COLORS.card
+playersList.BackgroundTransparency = 0.1
+playersList.BorderSizePixel = 0
+playersList.ScrollBarThickness = 5
+playersList.CanvasSize = UDim2.new(0, 0, 0, 0)
+playersList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+playersList.ScrollingDirection = Enum.ScrollingDirection.Y
+playersList.Active = true
+playersList.ZIndex = 3
+playersList.Parent = shop
+corner(playersList, 8)
+local playersLayout = Instance.new('UIListLayout')
+playersLayout.Padding = UDim.new(0, 4)
+playersLayout.SortOrder = Enum.SortOrder.LayoutOrder
+playersLayout.Parent = playersList
+local playersPadding = Instance.new('UIPadding')
+playersPadding.PaddingTop = UDim.new(0, 4)
+playersPadding.PaddingBottom = UDim.new(0, 4)
+playersPadding.PaddingLeft = UDim.new(0, 4)
+playersPadding.PaddingRight = UDim.new(0, 4)
+playersPadding.Parent = playersList
+local giftButton = button(shop, 'GiftMeme', 'Enviar meme selecionado', UDim2.new(1, -20, 0, 38), UDim2.new(0, 10, 0, 326))
+giftButton.BackgroundColor3 = COLORS.selected
+giftButton.ZIndex = 3
+local statusLabel = label(shop, 'ShopStatus', 'Aguardando dados do servidor…', UDim2.new(1, -20, 0, 18), UDim2.new(0, 10, 0, 366), Enum.Font.Gotham, COLORS.muted)
+statusLabel.ZIndex = 3
+statusLabel.TextScaled = false
+statusLabel.TextSize = 11
 
-local folderConnections = {}
-local valueConnections = {}
-local observedFolder
+local selectedItemId
+local selectedUserId
+local inventoryFolder
+local leaderstatsFolder
+local actionRemote
+local statusText = 'Aguardando dados do servidor…'
+local inventoryConnections = {}
+local statsConnections = {}
+local itemConnections = {}
+local observedStats = {}
+local nearbyByUserId = {}
+local nearbySignature
+local inventorySignature
+local inventoryItems = {}
+local function setStatus(message)
+ statusText = message
+ statusLabel.Text = message
+ statusLabel.TextColor3 = COLORS.muted
+end
 local function disconnectAll(connections)
  for _, connection in ipairs(connections) do connection:Disconnect() end
  table.clear(connections)
 end
-local function watchValue(statName, key, folder)
- local old = valueConnections[statName]
- if old then old:Disconnect(); valueConnections[statName] = nil end
- local object = folder and folder:FindFirstChild(statName)
- if object and object:IsA('ValueBase') then
-  setStat(key, object.Value)
-  valueConnections[statName] = object:GetPropertyChangedSignal('Value'):Connect(function() setStat(key, object.Value) end)
+local function setButtonEnabled(target, enabled)
+ target.Active = enabled
+ target.Selectable = enabled
+ target.AutoButtonColor = enabled
+ target.BackgroundColor3 = enabled and COLORS.card or COLORS.disabled
+ target.TextTransparency = enabled and 0 or 0.18
+end
+local function refreshBaseInfo()
+ local level = safeNumber(player:GetAttribute('BaseLevel'))
+ local capacity = safeNumber(player:GetAttribute('BaseCapacity'))
+ if level == nil or capacity == nil then
+  baseInfo.Text = 'Base: aguardando dados…'
  else
-  setStat(key, nil)
+  baseInfo.Text = string.format('Base nível %s • capacidade %s', formatValue(level), formatValue(capacity))
+ end
+ if level == nil then
+  baseUpgrade.Text = 'Aguardando base…'
+  setButtonEnabled(baseUpgrade, false)
+ elseif level >= 3 then
+  baseUpgrade.Text = 'Base no nível máximo (3)'
+  setButtonEnabled(baseUpgrade, false)
+ else
+  local nextLevel = math.floor(level) + 1
+  local nextCapacity = CAPACITY_BY_LEVEL[nextLevel]
+  baseUpgrade.Text = string.format('Solicitar base %d (%s vagas)', nextLevel, tostring(nextCapacity or '—'))
+  setButtonEnabled(baseUpgrade, true)
+ end
+ local treadmillLevel = safeNumber(player:GetAttribute('TreadmillLevel'))
+ if treadmillLevel == nil then
+  treadmillUpgrade.Text = 'Esteira: aguardando dados'
+  setButtonEnabled(treadmillUpgrade, false)
+ else
+  treadmillUpgrade.Text = 'Solicitar melhoria da esteira (nível ' .. tostring(math.floor(treadmillLevel) + 1) .. ')'
+  setButtonEnabled(treadmillUpgrade, true)
+ end
+end
+local function refreshAttributes()
+ values.memes.Text = formatValue(player:GetAttribute('CollectedMemes'))
+ values.level.Text = formatValue(player:GetAttribute('TreadmillLevel'))
+ refreshBaseInfo()
+end
+
+local function clearList(frame)
+ for _, child in ipairs(frame:GetChildren()) do
+  if child:IsA('GuiObject') and not child:IsA('UIListLayout') and not child:IsA('UIPadding') then
+   child:Destroy()
+  end
+ end
+end
+local function renderInventory()
+ local children = {}
+ if inventoryFolder and inventoryFolder.Parent == player then
+  for _, child in ipairs(inventoryFolder:GetChildren()) do
+   if child:IsA('StringValue') then table.insert(children, child) end
+  end
+ end
+ table.sort(children, function(a, b) return a.Name < b.Name end)
+ local parts = {}
+ for _, item in ipairs(children) do
+  table.insert(parts, item.Name .. '\0' .. item.Value .. '\0' .. tostring(item:GetAttribute('Income')) .. '\0' .. tostring(item:GetAttribute('ZoneId')))
+ end
+ local signature = table.concat(parts, '\1')
+ if signature == inventorySignature then return end
+ inventorySignature = signature
+ inventoryItems = children
+ clearList(inventoryList)
+ local selectedStillExists = false
+ for index, item in ipairs(children) do
+  local rowText = tostring(item.Value)
+  local income = item:GetAttribute('Income')
+  local zoneId = item:GetAttribute('ZoneId')
+  if typeof(income) == 'number' then rowText ..= ' • +' .. formatValue(income) .. '/s' end
+  if zoneId ~= nil and tostring(zoneId) ~= '' then rowText ..= ' • Zona ' .. tostring(zoneId) end
+  local row = button(inventoryList, 'Meme_' .. tostring(index), rowText, UDim2.new(1, -4, 0, 34), UDim2.new())
+  row.LayoutOrder = index
+  row.TextXAlignment = Enum.TextXAlignment.Left
+  row.TextSize = 13
+  row.ZIndex = 4
+  if selectedItemId == item.Name then selectedStillExists = true; row.BackgroundColor3 = COLORS.selected end
+  row.Activated:Connect(function()
+   selectedItemId = item.Name
+   inventorySignature = nil
+   renderInventory()
+  end)
+ end
+ if not selectedStillExists then selectedItemId = nil end
+ if #children == 0 then
+  local empty = label(inventoryList, 'InventoryEmpty', inventoryFolder and 'Nenhum meme guardado.' or 'Aguardando dados dos memes…', UDim2.new(1, -8, 0, 34), UDim2.new(0, 4, 0, 4), Enum.Font.Gotham, COLORS.muted)
+  empty.ZIndex = 4
+ end
+end
+local function bindInventory(folder)
+ disconnectAll(inventoryConnections)
+ disconnectAll(itemConnections)
+ inventoryFolder = folder
+ inventorySignature = nil
+ if folder then
+  table.insert(inventoryConnections, folder.ChildAdded:Connect(function() inventorySignature = nil; renderInventory() end))
+  table.insert(inventoryConnections, folder.ChildRemoved:Connect(function() inventorySignature = nil; renderInventory() end))
+  local function watchItem(item)
+   if not item:IsA('StringValue') then return end
+   table.insert(itemConnections, item:GetPropertyChangedSignal('Value'):Connect(function() inventorySignature = nil; renderInventory() end))
+   table.insert(itemConnections, item:GetAttributeChangedSignal('Income'):Connect(function() inventorySignature = nil; renderInventory() end))
+   table.insert(itemConnections, item:GetAttributeChangedSignal('ZoneId'):Connect(function() inventorySignature = nil; renderInventory() end))
+  end
+  for _, item in ipairs(folder:GetChildren()) do watchItem(item) end
+  table.insert(inventoryConnections, folder.ChildAdded:Connect(watchItem))
+ end
+ renderInventory()
+end
+local function getRoot(targetPlayer)
+ local character = targetPlayer.Character
+ return character and character:FindFirstChild('HumanoidRootPart') or nil
+end
+local function refreshNearbyPlayers()
+ local root = getRoot(player)
+ local candidates = {}
+ if root then
+  for _, other in ipairs(Players:GetPlayers()) do
+   if other ~= player then
+    local otherRoot = getRoot(other)
+    if otherRoot then
+     local distance = (otherRoot.Position - root.Position).Magnitude
+     if distance <= NEARBY_RADIUS then table.insert(candidates, { player = other, distance = distance }) end
+    end
+   end
+  end
+ end
+ table.sort(candidates, function(a, b)
+  if a.distance == b.distance then return a.player.UserId < b.player.UserId end
+  return a.distance < b.distance
+ end)
+ local ids = {}
+ nearbyByUserId = {}
+ for _, entry in ipairs(candidates) do
+  table.insert(ids, tostring(entry.player.UserId))
+  nearbyByUserId[entry.player.UserId] = entry.player
+ end
+ local signature = table.concat(ids, ',')
+ if signature == nearbySignature then return end
+ nearbySignature = signature
+ clearList(playersList)
+ local selectedStillNearby = false
+ for index, entry in ipairs(candidates) do
+  local target = entry.player
+  local text = target.DisplayName .. ' (@' .. target.Name .. ') • ' .. tostring(math.floor(entry.distance + 0.5)) .. ' studs'
+  local row = button(playersList, 'Player_' .. tostring(target.UserId), text, UDim2.new(1, -4, 0, 34), UDim2.new())
+  row.LayoutOrder = index
+  row.TextXAlignment = Enum.TextXAlignment.Left
+  row.TextSize = 12
+  row.ZIndex = 4
+  if selectedUserId == target.UserId then selectedStillNearby = true; row.BackgroundColor3 = COLORS.selected end
+  row.Activated:Connect(function()
+   selectedUserId = target.UserId
+   nearbySignature = nil
+   refreshNearbyPlayers()
+  end)
+ end
+ if not selectedStillNearby then selectedUserId = nil end
+ if #candidates == 0 then
+  local empty = label(playersList, 'PlayersEmpty', root and 'Nenhum jogador no alcance.' or 'Aguardando seu personagem…', UDim2.new(1, -8, 0, 34), UDim2.new(0, 4, 0, 4), Enum.Font.Gotham, COLORS.muted)
+  empty.ZIndex = 4
  end
 end
 local function bindLeaderstats(folder)
- disconnectAll(folderConnections)
- disconnectAll(valueConnections)
- observedFolder = folder
- watchValue('Coins', 'coins', folder)
- watchValue('Speed', 'speed', folder)
- if not folder then return end
- table.insert(folderConnections, folder.ChildAdded:Connect(function(child)
-  if child.Name == 'Coins' then watchValue('Coins', 'coins', folder) elseif child.Name == 'Speed' then watchValue('Speed', 'speed', folder) end
- end))
- table.insert(folderConnections, folder.ChildRemoved:Connect(function(child)
-  if child.Name == 'Coins' then watchValue('Coins', 'coins', folder) elseif child.Name == 'Speed' then watchValue('Speed', 'speed', folder) end
- end))
+ disconnectAll(statsConnections)
+ leaderstatsFolder = folder
+ observedStats = {}
+ local function refreshCoins()
+  local object = observedStats.Coins
+  coinsValue.Text = 'Moedas: ' .. formatValue(object and object.Value)
+ end
+ local function refreshSpeed()
+  local object = observedStats.Speed
+  speedValue.Text = 'Vel.: ' .. formatValue(object and object.Value)
+ end
+ local function watchValue(name, changed)
+  local object = folder and folder:FindFirstChild(name)
+  if object and object:IsA('ValueBase') then
+   observedStats[name] = object
+   table.insert(statsConnections, object:GetPropertyChangedSignal('Value'):Connect(changed))
+  end
+ end
+ watchValue('Coins', refreshCoins)
+ watchValue('Speed', refreshSpeed)
+ refreshCoins()
+ refreshSpeed()
+ if folder then
+  table.insert(statsConnections, folder.ChildAdded:Connect(function(child)
+   if child.Name == 'Coins' or child.Name == 'Speed' then bindLeaderstats(folder) end
+  end))
+  table.insert(statsConnections, folder.ChildRemoved:Connect(function(child)
+   if child.Name == 'Coins' or child.Name == 'Speed' then bindLeaderstats(folder) end
+  end))
+ end
 end
 local function refreshLeaderstats()
  local folder = player:FindFirstChild('leaderstats')
- if folder ~= observedFolder then bindLeaderstats(folder) elseif folder then
-  watchValue('Coins', 'coins', folder)
-  watchValue('Speed', 'speed', folder)
+ if folder ~= leaderstatsFolder then bindLeaderstats(folder) end
+end
+
+local function bindRemote()
+ local candidate = ReplicatedStorage:FindFirstChild('MemeGameAction')
+ actionRemote = candidate and candidate:IsA('RemoteEvent') and candidate or nil
+ if not actionRemote and shop.Visible then setStatus('Aguardando remote do servidor…') end
+end
+local function requestAction(action, ...)
+ bindRemote()
+ if not actionRemote then
+  setStatus('Servidor ainda não disponível; pedido não enviado.')
+  return false
+ end
+ local arguments = table.pack(...)
+ local ok, err = pcall(function()
+  actionRemote:FireServer(action, table.unpack(arguments, 1, arguments.n))
+ end)
+ if not ok then
+  setStatus('Não foi possível enviar o pedido. Tente novamente.')
+  warn('[MemeGameUI] FireServer falhou:', err)
+  return false
+ end
+ setStatus('Pedido enviado ao servidor. Aguardando confirmação…')
+ return true
+end
+shopToggle.Activated:Connect(function()
+ shop.Visible = not shop.Visible
+ if shop.Visible then
+  bindRemote()
+  inventorySignature = nil
+  nearbySignature = nil
+  renderInventory()
+  refreshNearbyPlayers()
+  if not actionRemote then setStatus('Aguardando dados/servidor…') else setStatus(statusText) end
+ end
+end)
+closeButton.Activated:Connect(function() shop.Visible = false end)
+baseUpgrade.Activated:Connect(function()
+ local level = safeNumber(player:GetAttribute('BaseLevel'))
+ if level == nil then setStatus('Dados da base ainda não chegaram.'); return end
+ if level >= 3 then setStatus('Sua base já está no nível máximo.'); return end
+ requestAction('UpgradeBase')
+end)
+treadmillUpgrade.Activated:Connect(function()
+ if safeNumber(player:GetAttribute('TreadmillLevel')) == nil then setStatus('Dados da esteira ainda não chegaram.'); return end
+ requestAction('UpgradeTreadmill')
+end)
+giftButton.Activated:Connect(function()
+ nearbySignature = nil
+ refreshNearbyPlayers()
+ inventorySignature = nil
+ renderInventory()
+ if not selectedItemId or not selectedUserId then
+  setStatus('Selecione um meme e um jogador próximo.')
+  return
+ end
+ local stillOwned = false
+ for _, item in ipairs(inventoryItems) do
+  if item.Name == selectedItemId then stillOwned = true; break end
+ end
+ local recipient = nearbyByUserId[selectedUserId]
+ if not stillOwned or not recipient then
+  setStatus('Seleção desatualizada; escolha novamente.')
+  return
+ end
+ requestAction('Gift', selectedUserId, selectedItemId)
+end)
+player.ChildAdded:Connect(function(child)
+ if child.Name == 'leaderstats' then bindLeaderstats(child) end
+ if child.Name == 'MemeInventory' then bindInventory(child) end
+end)
+player.ChildRemoved:Connect(function(child)
+ if child == leaderstatsFolder then bindLeaderstats(nil) end
+ if child == inventoryFolder then bindInventory(nil) end
+end)
+Players.PlayerAdded:Connect(function() nearbySignature = nil; refreshNearbyPlayers() end)
+Players.PlayerRemoving:Connect(function(leaving)
+ if leaving.UserId == selectedUserId then selectedUserId = nil end
+ nearbySignature = nil
+ task.defer(refreshNearbyPlayers)
+end)
+for _, attributeName in ipairs({ 'CollectedMemes', 'TreadmillLevel', 'BaseLevel', 'BaseCapacity', 'AreaResetAt' }) do
+ player:GetAttributeChangedSignal(attributeName):Connect(function()
+  refreshAttributes()
+ end)
+end
+player.CharacterAdded:Connect(function()
+ task.defer(function() refreshLeaderstats(); nearbySignature = nil; refreshNearbyPlayers(); refreshAttributes() end)
+end)
+ReplicatedStorage.ChildAdded:Connect(function(child)
+ if child.Name == 'MemeGameAction' then bindRemote() end
+end)
+local function updateResetTimer()
+ local resetAt = safeNumber(player:GetAttribute('AreaResetAt'))
+ if resetAt == nil then
+  resetLabel.Text = 'Reinício da área: aguardando dados'
+  resetLabel.TextColor3 = COLORS.muted
+  return
+ end
+ local remaining = math.max(0, math.ceil(resetAt - os.time()))
+ local minutes = math.floor(remaining / 60)
+ local seconds = remaining % 60
+ if remaining == 0 then
+  resetLabel.Text = 'Reinício previsto — aguardando atualização do servidor'
+  resetLabel.TextColor3 = COLORS.warning
+ elseif remaining <= 30 then
+  resetLabel.Text = string.format('AVISO: reinício da área em %02d:%02d', minutes, seconds)
+  resetLabel.TextColor3 = COLORS.warning
+ else
+  resetLabel.Text = string.format('Próximo reinício da área em %02d:%02d', minutes, seconds)
+  resetLabel.TextColor3 = COLORS.muted
  end
 end
-player.ChildAdded:Connect(function(child) if child.Name == 'leaderstats' then bindLeaderstats(child) end end)
-player.ChildRemoved:Connect(function(child) if child == observedFolder then bindLeaderstats(nil) end end)
-player:GetAttributeChangedSignal('CollectedMemes'):Connect(refreshAttributes)
-player:GetAttributeChangedSignal('TreadmillLevel'):Connect(refreshAttributes)
-player.CharacterAdded:Connect(function()
- task.defer(function() refreshLeaderstats(); refreshAttributes() end)
-end)
-
+local shopScale
 local function updateLayout()
  local camera = Workspace.CurrentCamera
  if not camera then return end
  local viewport = camera.ViewportSize
- local scale = math.clamp(math.min(viewport.X / 360, viewport.Y / 560), 0.72, 1)
- local scaler = panel:FindFirstChildOfClass('UIScale')
- if not scaler then scaler = Instance.new('UIScale'); scaler.Parent = panel end
- scaler.Scale = scale
- panel.Size = UDim2.new(0.92 / scale, 0, 0, 250)
+ local shopFactor = math.clamp(math.min(1, (viewport.Y * 0.68) / 388, viewport.X / 350), 0.55, 1)
+ if not shopScale then shopScale = Instance.new('UIScale'); shopScale.Parent = shop end
+ shopScale.Scale = shopFactor
+ shop.Size = UDim2.new(0.92 / shopFactor, 0, 0, 388)
+ shop.Position = UDim2.new(0.5, 0, viewport.Y < 620 and 0.36 or 0.48, 0)
+ local hudHeight = math.clamp(viewport.Y * 0.38, 170, 218)
+ panel.Size = UDim2.new(math.min(0.92, (viewport.X - 18) / viewport.X), 0, 0, hudHeight)
+ shopToggle.Position = UDim2.new(0.5, 0, 0, hudHeight + 18)
+ bottomStats.Position = UDim2.new(1, -10, 1, -104)
+ if viewport.X < 370 then bottomStats.Size = UDim2.new(0, math.max(150, viewport.X * 0.52), 0, 38)
+ else bottomStats.Size = UDim2.new(0, 190, 0, 42) end
 end
 local cameraConnection
 local function bindCamera(camera)
@@ -199,7 +635,17 @@ local function bindCamera(camera)
  updateLayout()
 end
 Workspace:GetPropertyChangedSignal('CurrentCamera'):Connect(function() bindCamera(Workspace.CurrentCamera) end)
-bindCamera(Workspace.CurrentCamera)
-refreshLeaderstats()
+bindRemote()
+bindLeaderstats(player:FindFirstChild('leaderstats'))
+bindInventory(player:FindFirstChild('MemeInventory'))
 refreshAttributes()
-updateLayout()
+refreshNearbyPlayers()
+bindCamera(Workspace.CurrentCamera)
+updateResetTimer()
+task.spawn(function()
+ while gui.Parent do
+  task.wait(1)
+  updateResetTimer()
+  if shop.Visible then refreshNearbyPlayers() end
+ end
+end)
