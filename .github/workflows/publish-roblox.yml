@@ -69,7 +69,15 @@ jobs:
           if root.tag != "roblox":
               raise SystemExit(f"Raiz XML inesperada: {root.tag}")
 
-          print(f"XML válido: {size} bytes")
+          xml = open(path, encoding="utf-8").read()
+          required = ["CentralTestPlatform", "CentralTestSpawn", "TestBase", "RoubeMemeTestMapBuilt"]
+          missing = [name for name in required if name not in xml]
+          if missing:
+              raise SystemExit("Build incompleto; itens ausentes: " + ", ".join(missing))
+          if "ServerScriptService" not in xml and "Workspace" not in xml:
+              raise SystemExit("Build não contém contêineres de execução esperados.")
+
+          print(f"XML válido e mapa de teste presente: {size} bytes")
           PY
 
       - name: Guardar build validado
