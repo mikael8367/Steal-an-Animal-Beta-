@@ -9,8 +9,11 @@ local BASE_SPEED,MAX_SPEED,MAX_LEVEL=16,60,8
 local W,D,R,GATE=38,34,620,12
 local BW,BL,RESPAWN=8,12,12
 local BASE_CAPACITY={[1]=5,[2]=7,[3]=13}
+local BASE_UPGRADE_COST={[1]=150,[2]=450}
+local TREADMILL_COST_BASE,TREADMILL_COST_STEP=20,25
 local AREA_RESET_SECONDS=300
 local ACTION_COOLDOWN=.35
+local SHOP_REQUEST_TTL,MAX_SHOP_REQUESTS=45,32
 local actionEvent=ReplicatedStorage:FindFirstChild("MemeGameAction")
 if actionEvent and not actionEvent:IsA("RemoteEvent") then actionEvent:Destroy() actionEvent=nil end
 if not actionEvent then actionEvent=Instance.new("RemoteEvent") actionEvent.Name="MemeGameAction" actionEvent.Parent=ReplicatedStorage end
@@ -18,7 +21,7 @@ if Workspace:FindFirstChild(WORLD) then warn("MemeGameRuntime ja existe; mapa na
 local world=Instance.new("Folder") world.Name=WORLD world.Parent=Workspace
 local plots,states,free={},{},{}
 local lastPickupAt = {}
-local actionAt,busyGift={},{}
+local actionAt,busyGift,recentShopRequests={},{},{}
 local resetAt=os.time()+AREA_RESET_SECONDS
 local movementGuard = {}
 local running=true
@@ -243,29 +246,45 @@ local function remove(p)
   st.plot.spawn:SetAttribute("OwnerUserId",0) st.plot.sign.Text="BASE "..st.plot.index.."  •  LIVRE"
   free[#free+1]=st.plot.index states[p]=nil
  end
- lastPickupAt[p]=nil movementGuard[p]=nil actionAt[p]=nil busyGift[p.UserId]=nil
+ lastPickupAt[p]=nil movementGuard[p]=nil actionAt[p]=nil busyGift[p.UserId]=nil recentShopRequests[p]=nil
 end
 local function canUseOwnBase(p,st,partToUse,distance)
  return st and states[p]==st and partToUse and partToUse.Parent and near(p,partToUse,distance)
 end
+local function treadmillUpgradeCost(level)
+ return TREADMILL_COST_BASE+level*TREADMILL_COST_STEP
+end
 local function upgradeTreadmill(p)
- local st=states[p] if not canUseOwnBase(p,st,st and st.plot.console,10) then return false end
- if st.level>=MAX_LEVEL then return false end
- local coins=stat(p,"Coins") if not coins then return false end
- local cost=20+st.level*25 if coins.Value<cost then return false end
- coins.Value=coins.Value-cost st.level=st.level+1 p:SetAttribute("TreadmillLevel",st.level)
- local speed=stat(p,"Speed") if speed then speed.Value=math.min(MAX_SPEED,speed.Value+2) end
- st.plot.up.ObjectText=st.level>=MAX_LEVEL and "Nivel maximo" or "Esteira • proximo nivel "..(20+st.level*25).." moedas"
- return true
+ local st=states[p]
+ if not canUseOwnBase(p,st,st and st.plot.console,10) then return false,"Aproxime-se da sua esteira na própria base." end
+ if not st.level or st.level>=MAX_LEVEL then return false,"Sua esteira já está no nível máximo." end
+ local coins,speed=stat(p,"Coins"),stat(p,"Speed")
+ if not coins or not speed then return false,"Os dados de moedas/velocidade ainda não estão disponíveis." end
+ local cost=treadmillUpgradeCost(st.level)
+ if coins.Value<cost then return false,string.format("Moedas insuficientes: %d de %d necessárias.",coins.Value,cost) end
+ coins.Value=coins.Value-cost
+ st.level=st.level+1
+ p:SetAttribute("TreadmillLevel",st.level)
+ speed.Value=math.min(MAX_SPEED,speed.Value+2)
+ st.plot.up.ObjectText=st.level>=MAX_LEVEL and "Nivel maximo" or "Esteira • proximo nivel "..treadmillUpgradeCost(st.level).." moedas"
+ return true,string.format("Esteira nível %d comprada por %d moedas.",st.level,cost)
 end
 local function upgradeBase(p)
- local st=states[p] if not canUseOwnBase(p,st,st and st.plot.baseConsole,10) then return false end
- local level=p:GetAttribute("BaseLevel") or 1 if level>=3 then return false end
- local coins=stat(p,"Coins") if not coins then return false end
- local cost=level==1 and 150 or 450 if coins.Value<cost then return false end
- coins.Value=coins.Value-cost level=level+1 p:SetAttribute("BaseLevel",level) p:SetAttribute("BaseCapacity",BASE_CAPACITY[level])
- st.plot.baseUp.ObjectText=level>=3 and "Capacidade maxima" or "Base • proximo nivel "..(level==2 and 450 or 0).." moedas"
- return true
+ local st=states[p]
+ if not canUseOwnBase(p,st,st and st.plot.baseConsole,10) then return false,"Aproxime-se da sua base para melhorá-la." end
+ local level=p:GetAttribute("BaseLevel")
+ if typeof(level)~="number" or level%1~=0 or not BASE_UPGRADE_COST[level] then return false,"Sua base já está no nível máximo." end
+ local coins=stat(p,"Coins")
+ if not coins then return false,"Os dados de moedas ainda não estão disponíveis." end
+ local cost=BASE_UPGRADE_COST[level]
+ if coins.Value<cost then return false,string.format("Moedas insuficientes: %d de %d necessárias.",coins.Value,cost) end
+ local nextLevel=level+1
+ if not BASE_CAPACITY[nextLevel] then return false,"Melhoria de base indisponível." end
+ coins.Value=coins.Value-cost
+ p:SetAttribute("BaseLevel",nextLevel)
+ p:SetAttribute("BaseCapacity",BASE_CAPACITY[nextLevel])
+ st.plot.baseUp.ObjectText=nextLevel>=3 and "Capacidade maxima" or "Base • proximo nivel "..BASE_UPGRADE_COST[nextLevel].." moedas"
+ return true,string.format("Base nível %d comprada por %d moedas; capacidade %d.",nextLevel,cost,BASE_CAPACITY[nextLevel])
 end
 local function deliver(p,st)
  if not canUseOwnBase(p,st,st.plot.altar,11) then return end
@@ -300,28 +319,102 @@ local function setup(p)
  end
  st.connections[#st.connections+1]=p.CharacterAdded:Connect(spawnCharacter) if p.Character then spawnCharacter(p.Character) end
 end
-actionEvent.OnServerEvent:Connect(function(p,action,arg1,arg2)
- if typeof(action)~="string" or not states[p] then return end
- local now=os.clock() if actionAt[p] and now-actionAt[p]<ACTION_COOLDOWN then return end actionAt[p]=now
- if action=="UpgradeBase" then upgradeBase(p)
- elseif action=="UpgradeTreadmill" then upgradeTreadmill(p)
- elseif action=="Gift" then
-  local userId=tonumber(arg1) local itemId=arg2
-  if not userId or userId<=0 or userId>=9007199254740992 or userId%1~=0 or typeof(itemId)~="string" or #itemId>64 then return end
-  local target=Players:GetPlayerByUserId(userId) if not target or target==p or not states[target] then return end
-  if busyGift[p.UserId] or busyGift[target.UserId] then return end
-  local fromRoot,toRoot=getRoot(p),getRoot(target)
-  if not fromRoot or not toRoot or (fromRoot.Position-toRoot.Position).Magnitude>12 then return end
-  local inv=inventoryFolder(p) local item=inv and inv:FindFirstChild(itemId)
-  if not item or not item:IsA("StringValue") then return end
-  local cap=target:GetAttribute("BaseCapacity") or BASE_CAPACITY[1]
-  if storedCount(target)>=cap then return end
-  busyGift[p.UserId]=true busyGift[target.UserId]=true
-  local name,income,zoneId=item.Value,tonumber(item:GetAttribute("Income")) or 1,tostring(item:GetAttribute("ZoneId") or "Gift")
-  item:Destroy() createMemeItem(target,name,income,zoneId,true)
-  updateCounts(p) updateCounts(target)
-  busyGift[p.UserId]=nil busyGift[target.UserId]=nil
+local function sendShopResult(p,action,requestId,success,message)
+ if p and p.Parent==Players then
+  actionEvent:FireClient(p,"ShopResult",action,requestId or "",success==true,tostring(message or ""))
  end
+end
+local function rememberShopResult(p,requestId,action,success,message,now)
+ if not requestId or requestId=="" then return end
+ local cache=recentShopRequests[p]
+ if not cache then cache={} recentShopRequests[p]=cache end
+ local count,oldestId,oldestAt=0,nil,math.huge
+ for cachedId,entry in pairs(cache) do
+  if now-entry.at>SHOP_REQUEST_TTL then cache[cachedId]=nil
+  else
+   count=count+1
+   if entry.at<oldestAt then oldestId,oldestAt=cachedId,entry.at end
+  end
+ end
+ if count>=MAX_SHOP_REQUESTS and oldestId then cache[oldestId]=nil end
+ cache[requestId]={at=now,action=action,success=success==true,message=tostring(message or "")}
+end
+actionEvent.OnServerEvent:Connect(function(p,action,arg1,arg2,arg3)
+ if typeof(action)~="string" or not states[p] then return end
+ if action~="UpgradeBase" and action~="UpgradeTreadmill" and action~="Gift" then return end
+ local requestId
+ if action=="Gift" then requestId=arg3 else requestId=arg1 end
+ if requestId~=nil and (typeof(requestId)~="string" or #requestId<1 or #requestId>64) then
+  sendShopResult(p,action,"",false,"Identificador de pedido inválido.")
+  return
+ end
+ local now=os.clock()
+ if requestId then
+  local cache=recentShopRequests[p]
+  local previous=cache and cache[requestId]
+  if previous and now-previous.at<=SHOP_REQUEST_TTL then
+   if previous.action==action then
+    sendShopResult(p,action,requestId,previous.success,previous.message)
+   else
+    sendShopResult(p,action,requestId,false,"Pedido duplicado incompatível.")
+   end
+   return
+  elseif previous then
+   cache[requestId]=nil
+  end
+ end
+ local success,message=false,"Pedido não concluído. Tente novamente."
+ if actionAt[p] and now-actionAt[p]<ACTION_COOLDOWN then
+  message="Aguarde um instante antes de fazer outra ação."
+ else
+  actionAt[p]=now
+  if action=="UpgradeBase" then
+   success,message=upgradeBase(p)
+  elseif action=="UpgradeTreadmill" then
+   success,message=upgradeTreadmill(p)
+  else
+   local userId=tonumber(arg1) local itemId=arg2
+   if not userId or userId<=0 or userId>=9007199254740992 or userId%1~=0 or typeof(itemId)~="string" or #itemId>64 then
+    message="Jogador ou meme inválido."
+   else
+    local target=Players:GetPlayerByUserId(userId)
+    if not target or target==p or not states[target] then
+     message="Esse jogador não está disponível para receber o meme."
+    elseif busyGift[p.UserId] or busyGift[target.UserId] then
+     message="Uma transferência entre esses jogadores já está em andamento."
+    else
+     local fromRoot,toRoot=getRoot(p),getRoot(target)
+     if not fromRoot or not toRoot or (fromRoot.Position-toRoot.Position).Magnitude>12 then
+      message="Aproxime-se do jogador para enviar o meme."
+     else
+      local inv=inventoryFolder(p) local item=inv and inv:FindFirstChild(itemId)
+      local cap=target:GetAttribute("BaseCapacity") or BASE_CAPACITY[1]
+      if not item or not item:IsA("StringValue") then
+       message="Esse meme não está mais no seu inventário."
+      elseif storedCount(target)>=cap then
+       message="A base do jogador está sem espaço."
+      elseif not inventoryFolder(target) then
+       message="Inventário do jogador indisponível."
+      else
+       busyGift[p.UserId]=true busyGift[target.UserId]=true
+       local name,income,zoneId=item.Value,tonumber(item:GetAttribute("Income")) or 1,tostring(item:GetAttribute("ZoneId") or "Gift")
+       local received=createMemeItem(target,name,income,zoneId,true)
+       if received then
+        item:Destroy()
+        updateCounts(p) updateCounts(target)
+        success=true message="Meme enviado com sucesso."
+       else
+        message="Não foi possível concluir a transferência."
+       end
+       busyGift[p.UserId]=nil busyGift[target.UserId]=nil
+      end
+     end
+    end
+   end
+  end
+ end
+ rememberShopResult(p,requestId,action,success,message,now)
+ sendShopResult(p,action,requestId,success,message)
 end)
 for _,p in ipairs(Players:GetPlayers()) do setup(p) end
 local added=Players.PlayerAdded:Connect(setup) local removing=Players.PlayerRemoving:Connect(remove)
@@ -453,8 +546,7 @@ task.spawn(function()
     for _,item in ipairs(inv:GetChildren()) do if item:IsA("StringValue") and item:GetAttribute("Stored")==true then accrued=accrued+(tonumber(item:GetAttribute("Income")) or 0) end end
     st.incomeRemainder=st.incomeRemainder+accrued
     local whole=math.floor(st.incomeRemainder) if whole>0 then coins.Value=coins.Value+whole st.incomeRemainder=st.incomeRemainder-whole end
-   end
-  end
+    endend
   task.wait(1)
  end
 end)
