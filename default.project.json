@@ -5,33 +5,22 @@
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "Shared": {
-        "$className": "Folder",
-        "Main": {
-          "$path": "src/shared/Main.module.lua"
-        }
+        "$path": "src/shared"
       }
     },
     "ServerScriptService": {
-      "$className": "ServerScriptService",
-      "Main": {
-        "$path": "src/server/init.server.lua"
-      }
+      "$path": "src/server"
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
-        "$className": "StarterPlayerScripts",
-        "Main": {
-          "$path": "src/client/init.client.lua"
-        }
+        "$path": "src/client"
       }
     },
     "StarterGui": {
-      "$className": "StarterGui",
       "$path": "src/StarterGui"
     },
     "Workspace": {
-      "$className": "Workspace",
       "$path": "src/Workspace"
     }
   }
