@@ -1,7 +1,7 @@
--- Mobile-friendly HUD and shop. UI never captures touch input outside its buttons.
 local Players = game:GetService('Players')
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
 local Workspace = game:GetService('Workspace')
+local TweenService = game:GetService('TweenService')
 local player = Players.LocalPlayer
 if not player then return end
 local playerGui = player:WaitForChild('PlayerGui')
@@ -68,6 +68,17 @@ local function button(parent, name, text, size, position)
  limit.Parent = item
  corner(item, 9)
  item.Parent = parent
+ local pressScale = Instance.new('UIScale')
+ pressScale.Scale = 1
+ pressScale.Parent = item
+ item.Activated:Connect(function()
+  TweenService:Create(pressScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.96 }):Play()
+  task.delay(0.08, function()
+   if pressScale.Parent then
+    TweenService:Create(pressScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+   end
+  end)
+ end)
  return item
 end
 local function formatValue(value)
@@ -160,6 +171,23 @@ local resetLabel = label(panel, 'ResetTimer', 'Reinício da área: aguardando da
 resetLabel.TextXAlignment = Enum.TextXAlignment.Center
 resetLabel.TextScaled = false
 resetLabel.TextSize = 11
+resetLabel.Parent = gui
+resetLabel.AnchorPoint = Vector2.new(0, 1)
+resetLabel.Position = UDim2.new(0, 10, 1, -104)
+resetLabel.Size = UDim2.new(0, 190, 0, 42)
+resetLabel.BackgroundColor3 = COLORS.panel
+resetLabel.BackgroundTransparency = 0.08
+resetLabel.BorderSizePixel = 0
+resetLabel.Text = 'Área: aguardando dados'
+resetLabel.TextWrapped = false
+resetLabel.TextSize = 10
+resetLabel.ZIndex = 2
+corner(resetLabel, 12)
+local resetStroke = Instance.new('UIStroke')
+resetStroke.Color = COLORS.stroke
+resetStroke.Thickness = 1
+resetStroke.Transparency = 0.25
+resetStroke.Parent = resetLabel
 local shopToggle = button(gui, 'ShopToggle', 'LOJA', UDim2.new(0, 126, 0, 38), UDim2.new(0.5, 0, 0, 236))
 shopToggle.AnchorPoint = Vector2.new(0.5, 0)
 shopToggle.BackgroundColor3 = COLORS.selected
@@ -185,7 +213,6 @@ coinsValue.TextXAlignment = Enum.TextXAlignment.Center
 local speedValue = label(bottomStats, 'SpeedValue', 'Vel.: …', UDim2.new(0.5, -8, 1, -8), UDim2.new(0.5, 0, 0, 4), Enum.Font.GothamBold, COLORS.text)
 speedValue.TextXAlignment = Enum.TextXAlignment.Center
 
--- The shop has no full-screen input shield; only its buttons receive taps.
 local shop = Instance.new('Frame')
 shop.Name = 'ShopPanel'
 shop.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -523,9 +550,28 @@ local function requestAction(action, ...)
  setStatus('Pedido enviado ao servidor. Aguardando confirmação…')
  return true
 end
+local shopScale
+local shopBaseScale = 1
+local shopOpen = false
+local function setShopOpen(open)
+ shopOpen = open
+ if open then
+  shop.Visible = true
+  shopScale.Scale = shopBaseScale * 0.94
+  TweenService:Create(shopScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = shopBaseScale }):Play()
+ else
+  TweenService:Create(shopScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = shopBaseScale * 0.94 }):Play()
+  task.delay(0.17, function()
+   if not shopOpen then
+    shop.Visible = false
+    shopScale.Scale = shopBaseScale
+   end
+  end)
+ end
+end
 shopToggle.Activated:Connect(function()
- shop.Visible = not shop.Visible
- if shop.Visible then
+ setShopOpen(not shopOpen)
+ if shopOpen then
   bindRemote()
   inventorySignature = nil
   nearbySignature = nil
@@ -534,7 +580,7 @@ shopToggle.Activated:Connect(function()
   if not actionRemote then setStatus('Aguardando dados/servidor…') else setStatus(statusText) end
  end
 end)
-closeButton.Activated:Connect(function() shop.Visible = false end)
+closeButton.Activated:Connect(function() setShopOpen(false) end)
 baseUpgrade.Activated:Connect(function()
  local level = safeNumber(player:GetAttribute('BaseLevel'))
  if level == nil then setStatus('Dados da base ainda não chegaram.'); return end
@@ -593,7 +639,7 @@ end)
 local function updateResetTimer()
  local resetAt = safeNumber(player:GetAttribute('AreaResetAt'))
  if resetAt == nil then
-  resetLabel.Text = 'Reinício da área: aguardando dados'
+  resetLabel.Text = 'Área: aguardando dados'
   resetLabel.TextColor3 = COLORS.muted
   return
  end
@@ -601,22 +647,22 @@ local function updateResetTimer()
  local minutes = math.floor(remaining / 60)
  local seconds = remaining % 60
  if remaining == 0 then
-  resetLabel.Text = 'Reinício previsto — aguardando atualização do servidor'
+  resetLabel.Text = 'Área: aguardando atualização'
   resetLabel.TextColor3 = COLORS.warning
  elseif remaining <= 30 then
-  resetLabel.Text = string.format('AVISO: reinício da área em %02d:%02d', minutes, seconds)
+  resetLabel.Text = string.format('AVISO: reinício em %02d:%02d', minutes, seconds)
   resetLabel.TextColor3 = COLORS.warning
  else
-  resetLabel.Text = string.format('Próximo reinício da área em %02d:%02d', minutes, seconds)
+  resetLabel.Text = string.format('Área reinicia em %02d:%02d', minutes, seconds)
   resetLabel.TextColor3 = COLORS.muted
  end
 end
-local shopScale
 local function updateLayout()
  local camera = Workspace.CurrentCamera
  if not camera then return end
  local viewport = camera.ViewportSize
  local shopFactor = math.clamp(math.min(1, (viewport.Y * 0.68) / 388, viewport.X / 350), 0.55, 1)
+ shopBaseScale = shopFactor
  if not shopScale then shopScale = Instance.new('UIScale'); shopScale.Parent = shop end
  shopScale.Scale = shopFactor
  shop.Size = UDim2.new(0.92 / shopFactor, 0, 0, 388)
@@ -625,8 +671,11 @@ local function updateLayout()
  panel.Size = UDim2.new(math.min(0.92, (viewport.X - 18) / viewport.X), 0, 0, hudHeight)
  shopToggle.Position = UDim2.new(0.5, 0, 0, hudHeight + 18)
  bottomStats.Position = UDim2.new(1, -10, 1, -104)
- if viewport.X < 370 then bottomStats.Size = UDim2.new(0, math.max(150, viewport.X * 0.52), 0, 38)
- else bottomStats.Size = UDim2.new(0, 190, 0, 42) end
+ resetLabel.Position = UDim2.new(0, 10, 1, -104)
+ local cardWidth = math.clamp((viewport.X - 34) / 2, 136, 190)
+ local cardHeight = viewport.X < 370 and 38 or 42
+ bottomStats.Size = UDim2.new(0, cardWidth, 0, cardHeight)
+ resetLabel.Size = UDim2.new(0, cardWidth, 0, cardHeight)
 end
 local cameraConnection
 local function bindCamera(camera)
@@ -641,6 +690,34 @@ bindInventory(player:FindFirstChild('MemeInventory'))
 refreshAttributes()
 refreshNearbyPlayers()
 bindCamera(Workspace.CurrentCamera)
+local function animateHudIn(object, delaySeconds)
+ local targetPosition = object.Position
+ object.Position = UDim2.new(targetPosition.X.Scale, targetPosition.X.Offset, targetPosition.Y.Scale, targetPosition.Y.Offset + 10)
+ local targetBackgroundTransparency = object.BackgroundTransparency
+ object.BackgroundTransparency = 1
+ local stroke = object:FindFirstChildOfClass('UIStroke')
+ local targetStrokeTransparency = stroke and stroke.Transparency or nil
+ if stroke then stroke.Transparency = 1 end
+ local textObjects = {}
+ if object:IsA('TextLabel') or object:IsA('TextButton') then table.insert(textObjects, object) end
+ for _, descendant in ipairs(object:GetDescendants()) do
+  if descendant:IsA('TextLabel') or descendant:IsA('TextButton') then table.insert(textObjects, descendant) end
+ end
+ for _, textObject in ipairs(textObjects) do textObject.TextTransparency = 1 end
+ task.delay(delaySeconds, function()
+  if not object.Parent then return end
+  local info = TweenInfo.new(0.34, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+  TweenService:Create(object, info, { Position = targetPosition, BackgroundTransparency = targetBackgroundTransparency }):Play()
+  if stroke and targetStrokeTransparency then TweenService:Create(stroke, info, { Transparency = targetStrokeTransparency }):Play() end
+  for _, textObject in ipairs(textObjects) do
+   if textObject.Parent then TweenService:Create(textObject, info, { TextTransparency = 0 }):Play() end
+  end
+ end)
+end
+animateHudIn(panel, 0)
+animateHudIn(shopToggle, 0.07)
+animateHudIn(resetLabel, 0.13)
+animateHudIn(bottomStats, 0.19)
 updateResetTimer()
 task.spawn(function()
  while gui.Parent do
