@@ -28,6 +28,12 @@ Projeto Roblox gerenciado pelo GitHub usando **Rojo**. O repositório é a fonte
 
 O workflow **não publica automaticamente em cada commit**. A publicação é sempre manual.
 
+## Proteção contra publicar um projeto vazio
+
+O repositório começou vazio. A estrutura atual é apenas um esqueleto Rojo e **não contém o mapa, modelos, interfaces ou mecânicas atuais do jogo**. Para evitar substituir seu jogo publicado por esse esqueleto, o job de publicação exige um arquivo chamado `PUBLISH_READY` na raiz.
+
+**Não crie esse arquivo ainda.** Primeiro importe para `src/` todo o conteúdo que deve existir no jogo, confira o mapeamento em `default.project.json`, faça o build e teste o resultado no Roblox Studio. Só depois de confirmar que o projeto representa o jogo completo, crie `PUBLISH_READY` com uma breve confirmação. O build de validação pode ser executado sem esse arquivo; somente a publicação fica bloqueada.
+
 ## Configuração obrigatória (uma vez)
 
 No GitHub, abra **Settings → Secrets and variables → Actions → New repository secret** e adicione:
