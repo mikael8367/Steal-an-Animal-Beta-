@@ -1,6 +1,103 @@
 -- Mapa de teste temporário: base plana, plataforma central e spawn.
 -- Este arquivo é mapeado como Script dentro de ServerScriptService.
 
+local Players = game:GetService("Players")
+local MessagingService = game:GetService("MessagingService")
+local TeleportService = game:GetService("TeleportService")
+
+local UPDATE_TOPIC = "roube-meme-live-update"
+local updateInProgress = false
+local retryCounts = {}
+
+local function teleportPlayers(playerList)
+	local validPlayers = {}
+
+	for _, player in ipairs(playerList) do
+		if player and player.Parent == Players then
+			table.insert(validPlayers, player)
+		end
+	end
+
+	if #validPlayers == 0 then
+		return
+	end
+
+	local ok, err = pcall(function()
+		-- O Roblox procura outro servidor público para receber os jogadores.
+		-- Isso aplica a versão recém-publicada sem exigir que eles saiam manualmente.
+		TeleportService:TeleportAsync(game.PlaceId, validPlayers)
+	end)
+
+	if not ok then
+		warn("[Roube um Meme Remasterizado] Falha ao encaminhar jogadores para a versão nova: " .. tostring(err))
+	end
+end
+
+local function beginLiveUpdate(version)
+	if updateInProgress then
+		return
+	end
+
+	updateInProgress = true
+	print(("[Roube um Meme Remasterizado] Atualização %s recebida; encaminhando jogadores para servidores atualizados.")
+		:format(tostring(version)))
+
+	task.delay(2, function()
+		teleportPlayers(Players:GetPlayers())
+	end)
+end
+
+-- Se um jogador entrar no servidor antigo durante a migração, encaminha-o também.
+Players.PlayerAdded:Connect(function(player)
+	if updateInProgress then
+		task.defer(teleportPlayers, { player })
+	end
+end)
+
+-- Uma falha temporária de teleporte não deve deixar o jogador preso no servidor antigo.
+TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage)
+	if not updateInProgress or not player or player.Parent ~= Players then
+		return
+	end
+
+	local attempts = retryCounts[player] or 0
+	if attempts >= 2 then
+		warn(("[Roube um Meme Remasterizado] Não foi possível migrar %s após tentativas: %s (%s)")
+			:format(player.Name, tostring(result), tostring(errorMessage)))
+		return
+	end
+
+	retryCounts[player] = attempts + 1
+	task.delay(5, function()
+		if player.Parent == Players then
+			teleportPlayers({ player })
+		end
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	retryCounts[player] = nil
+end)
+
+-- O GitHub Actions publica uma mensagem Open Cloud após publicar o novo place.
+local subscribed, subscriptionOrError = pcall(function()
+	return MessagingService:SubscribeAsync(UPDATE_TOPIC, function(message)
+		local version = tostring(message.Data or "")
+		if not version:match("^%d+$") then
+			warn("[Roube um Meme Remasterizado] Mensagem de atualização inválida ignorada.")
+			return
+		end
+
+		beginLiveUpdate(version)
+	end)
+end)
+
+if subscribed then
+	print("[Roube um Meme Remasterizado] Listener de atualização ao vivo conectado.")
+else
+	warn("[Roube um Meme Remasterizado] Não foi possível assinar o tópico de atualização: " .. tostring(subscriptionOrError))
+end
+
 local function getOrCreatePart(name, className)
 	local existing = workspace:FindFirstChild(name)
 
