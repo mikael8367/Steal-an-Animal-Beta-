@@ -131,7 +131,7 @@ jobs:
           client_source_node = client_props.find("./string[@name='Source']") if client_props is not None else None
           client_source = client_source_node.text if client_source_node is not None and client_source_node.text else ""
           client_required = ["AdminOpenButton", "AdminPanel", "GlobalAnnouncement", "mais9999250", "alerandrosilva1", "FireServer"]
-          moderation_required = ["AdminModeration", "MODERAÇÃO DE JOGADORES", "ModerationTarget", "ModerationReason", "BanDuration", "KickPlayer", "BanPlayer", "UnbanUserId", "UnbanPlayer", "UnbanAsync", "ApplyToUniverse", "FireServer"]
+          moderation_required = ["AdminModeration", "MODERAÇÃO DE JOGADORES", "ModerationTarget", "ModerationReason", "BanDuration", "KickPlayer", "BanPlayer", "UnbanUserId", "UnbanPlayer", "UnbanAsync", "ApplyToUniverse", "MODERATION_REQUEST_INTERVAL", "FireServer"]
           moderation_missing = [token for token in moderation_required if token not in source and token not in client_source]
           if moderation_missing:
               raise SystemExit("Moderação administrativa incompleta; faltando: " + ", ".join(moderation_missing))
@@ -145,7 +145,7 @@ jobs:
           anti_props = anti_module.find("./Properties")
           anti_node = anti_props.find("./string[@name='Source']") if anti_props is not None else None
           anti_source = anti_node.text if anti_node is not None and anti_node.text else ""
-          anti_required = ["RoubeMeme_AntiExploit_BanHistory_v1", "GetDataStore", "UpdateAsync", "Players:BanAsync", "86400", "604800", "ApplyToUniverse", "IsAdmin", "ExcludeAltAccounts"]
+          anti_required = ["RoubeMeme_AntiExploit_BanHistory_v1", "GetDataStore", "UpdateAsync", "Players:BanAsync", "GetUserIdFromNameAsync", "ADMIN_USER_IDS", "mais9999250", "alerandrosilva1", "86400", "604800", "ApplyToUniverse", "IsAdmin", "ExcludeAltAccounts"]
           anti_missing = [token for token in anti_required if token not in anti_source]
           if anti_missing:
               raise SystemExit("Módulo AntiExploit incompleto; faltando: " + ", ".join(anti_missing))
