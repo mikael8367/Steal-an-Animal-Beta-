@@ -10,11 +10,11 @@ local existingGui = playerGui:FindFirstChild(GUI_NAME)
 if existingGui then existingGui:Destroy() end
 
 local COLORS = {
- panel = Color3.fromRGB(20, 25, 39), stroke = Color3.fromRGB(83, 111, 159),
- card = Color3.fromRGB(34, 43, 62), accent = Color3.fromRGB(92, 221, 181),
- text = Color3.fromRGB(246, 248, 255), muted = Color3.fromRGB(181, 192, 211),
- selected = Color3.fromRGB(57, 110, 100), disabled = Color3.fromRGB(74, 78, 91),
- warning = Color3.fromRGB(255, 188, 96),
+ panel = Color3.fromRGB(30, 66, 48), stroke = Color3.fromRGB(12, 20, 19),
+ card = Color3.fromRGB(67, 171, 85), accent = Color3.fromRGB(173, 255, 96),
+ blue = Color3.fromRGB(53, 145, 232), text = Color3.fromRGB(255, 255, 255),
+ muted = Color3.fromRGB(211, 231, 214), selected = Color3.fromRGB(54, 150, 226),
+ disabled = Color3.fromRGB(85, 95, 89), warning = Color3.fromRGB(255, 197, 62),
 }
 local CAPACITY_BY_LEVEL = { [1] = 5, [2] = 7, [3] = 13 }
 local NEARBY_RADIUS = 50
@@ -33,6 +33,8 @@ local function label(parent, name, text, size, position, font, color)
  item.Font = font or Enum.Font.Gotham
  item.Text = text
  item.TextColor3 = color or COLORS.text
+ item.TextStrokeColor3 = COLORS.stroke
+ item.TextStrokeTransparency = 0.72
  item.TextXAlignment = Enum.TextXAlignment.Left
  item.TextYAlignment = Enum.TextYAlignment.Center
  item.TextWrapped = true
@@ -56,9 +58,11 @@ local function button(parent, name, text, size, position)
  item.Font = Enum.Font.GothamBold
  item.Text = text
  item.TextColor3 = COLORS.text
+ item.TextStrokeColor3 = COLORS.stroke
+ item.TextStrokeTransparency = 0.58
  item.TextScaled = true
  item.TextWrapped = true
- item.AutoButtonColor = true
+ item.AutoButtonColor = false
  item.Active = true
  item.Selectable = true
  item.ZIndex = 3
@@ -67,6 +71,11 @@ local function button(parent, name, text, size, position)
  limit.MaxTextSize = 17
  limit.Parent = item
  corner(item, 9)
+ local outline = Instance.new('UIStroke')
+ outline.Color = COLORS.stroke
+ outline.Thickness = 2
+ outline.Transparency = 0.05
+ outline.Parent = item
  item.Parent = parent
  local pressScale = Instance.new('UIScale')
  pressScale.Scale = 1
@@ -111,8 +120,7 @@ panel.BackgroundColor3 = COLORS.panel
 panel.BackgroundTransparency = 0.08
 panel.BorderSizePixel = 0
 panel.Active = false
-panel.Selectable = false
-panel.Parent = gui
+panel.Selectable = falsepanel.Parent = gui
 corner(panel, 16)
 local panelStroke = Instance.new('UIStroke')
 panelStroke.Color = COLORS.stroke
@@ -143,17 +151,21 @@ statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 statsLayout.Padding = UDim.new(0, 7)
 statsLayout.Parent = statsRow
 local values = {}
-for index, definition in ipairs({ { key = 'memes', title = 'MEMES' }, { key = 'level', title = 'ESTEIRA' } }) do
+for index, definition in ipairs({ { key = 'memes', title = '🧠 MEMES' }, { key = 'level', title = '⚡ ESTEIRA' } }) do
  local card = Instance.new('Frame')
  card.Name = definition.key .. 'Card'
  card.LayoutOrder = index
  card.Size = UDim2.new(0.5, -4, 1, 0)
- card.BackgroundColor3 = COLORS.card
+ card.BackgroundColor3 = index == 1 and Color3.fromRGB(52, 137, 70) or Color3.fromRGB(44, 112, 187)
  card.BorderSizePixel = 0
  card.Active = false
  card.Selectable = false
  card.Parent = statsRow
  corner(card, 9)
+ local cardStroke = Instance.new('UIStroke')
+ cardStroke.Color = COLORS.stroke
+ cardStroke.Thickness = 1.5
+ cardStroke.Parent = card
  local heading = label(card, 'Label', definition.title, UDim2.new(1, -8, 0.4, 0), UDim2.new(0, 4, 0, 2), Enum.Font.GothamBold, COLORS.muted)
  heading.TextXAlignment = Enum.TextXAlignment.Center
  local value = label(card, 'Value', 'Aguardando', UDim2.new(1, -8, 0.5, 0), UDim2.new(0, 4, 0.44, 0), Enum.Font.GothamBold, COLORS.text)
@@ -188,9 +200,14 @@ resetStroke.Color = COLORS.stroke
 resetStroke.Thickness = 1
 resetStroke.Transparency = 0.25
 resetStroke.Parent = resetLabel
-local shopToggle = button(gui, 'ShopToggle', 'LOJA', UDim2.new(0, 126, 0, 38), UDim2.new(0.5, 0, 0, 236))
-shopToggle.AnchorPoint = Vector2.new(0.5, 0)
-shopToggle.BackgroundColor3 = COLORS.selected
+local shopToggle = button(gui, 'ShopToggle', '🛒  LOJA', UDim2.new(0, 118, 0, 44), UDim2.new(0, 12, 0, 236))
+shopToggle.AnchorPoint = Vector2.new(0, 0)
+shopToggle.BackgroundColor3 = Color3.fromRGB(47, 171, 79)
+shopToggle.TextSize = 18
+local indexToggle = button(gui, 'IndexToggle', '📖  ÍNDICE', UDim2.new(0, 118, 0, 44), UDim2.new(0, 12, 0, 286))
+indexToggle.AnchorPoint = Vector2.new(0, 0)
+indexToggle.BackgroundColor3 = COLORS.blue
+indexToggle.TextSize = 16
 local bottomStats = Instance.new('Frame')
 bottomStats.Name = 'CoinsAndSpeed'
 bottomStats.AnchorPoint = Vector2.new(1, 1)
@@ -208,9 +225,9 @@ bottomStroke.Color = COLORS.stroke
 bottomStroke.Thickness = 1
 bottomStroke.Transparency = 0.25
 bottomStroke.Parent = bottomStats
-local coinsValue = label(bottomStats, 'CoinsValue', 'Moedas: …', UDim2.new(0.5, -8, 1, -8), UDim2.new(0, 8, 0, 4), Enum.Font.GothamBold, COLORS.accent)
+local coinsValue = label(bottomStats, 'CoinsValue', '🪙 Moedas: …', UDim2.new(0.5, -8, 1, -8), UDim2.new(0, 8, 0, 4), Enum.Font.GothamBold, COLORS.accent)
 coinsValue.TextXAlignment = Enum.TextXAlignment.Center
-local speedValue = label(bottomStats, 'SpeedValue', 'Vel.: …', UDim2.new(0.5, -8, 1, -8), UDim2.new(0.5, 0, 0, 4), Enum.Font.GothamBold, COLORS.text)
+local speedValue = label(bottomStats, 'SpeedValue', '⚡ Vel.: …', UDim2.new(0.5, -8, 1, -8), UDim2.new(0.5, 0, 0, 4), Enum.Font.GothamBold, COLORS.text)
 speedValue.TextXAlignment = Enum.TextXAlignment.Center
 
 local shop = Instance.new('Frame')
@@ -303,6 +320,57 @@ statusLabel.ZIndex = 3
 statusLabel.TextScaled = false
 statusLabel.TextSize = 11
 
+local indexPanel = Instance.new('Frame')
+indexPanel.Name = 'IndexPanel'
+indexPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+indexPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
+indexPanel.Size = UDim2.new(0, 340, 0, 350)
+indexPanel.BackgroundColor3 = COLORS.panel
+indexPanel.BackgroundTransparency = 0.02
+indexPanel.BorderSizePixel = 0
+indexPanel.Visible = false
+indexPanel.ZIndex = 2
+indexPanel.Parent = gui
+corner(indexPanel, 15)
+local indexStroke = Instance.new('UIStroke')
+indexStroke.Color = COLORS.stroke
+indexStroke.Thickness = 2
+indexStroke.Parent = indexPanel
+local indexTitle = label(indexPanel, 'IndexTitle', '📖  ÍNDICE DE MEMES', UDim2.new(1, -56, 0, 30), UDim2.new(0, 12, 0, 8), Enum.Font.GothamBold, COLORS.accent)
+indexTitle.ZIndex = 3
+local indexClose = button(indexPanel, 'CloseIndex', '✕', UDim2.new(0, 36, 0, 34), UDim2.new(1, -44, 0, 6))
+indexClose.ZIndex = 4
+local indexDescription = label(indexPanel, 'IndexDescription', 'Memes guardados no seu inventário', UDim2.new(1, -20, 0, 22), UDim2.new(0, 10, 0, 42), Enum.Font.Gotham, COLORS.muted)
+indexDescription.ZIndex = 3
+local indexList = Instance.new('ScrollingFrame')
+indexList.Name = 'IndexList'
+indexList.Position = UDim2.new(0, 10, 0, 70)
+indexList.Size = UDim2.new(1, -20, 1, -82)
+indexList.BackgroundColor3 = Color3.fromRGB(39, 92, 57)
+indexList.BorderSizePixel = 0
+indexList.ScrollBarThickness = 5
+indexList.CanvasSize = UDim2.new(0, 0, 0, 0)
+indexList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+indexList.ScrollingDirection = Enum.ScrollingDirection.Y
+indexList.Active = true
+indexList.ZIndex = 3
+indexList.Parent = indexPanel
+corner(indexList, 9)
+local indexListStroke = Instance.new('UIStroke')
+indexListStroke.Color = COLORS.stroke
+indexListStroke.Thickness = 1.5
+indexListStroke.Parent = indexList
+local indexLayout = Instance.new('UIListLayout')
+indexLayout.Padding = UDim.new(0, 5)
+indexLayout.SortOrder = Enum.SortOrder.LayoutOrder
+indexLayout.Parent = indexList
+local indexPadding = Instance.new('UIPadding')
+indexPadding.PaddingTop = UDim.new(0, 6)
+indexPadding.PaddingBottom = UDim.new(0, 6)
+indexPadding.PaddingLeft = UDim.new(0, 6)
+indexPadding.PaddingRight = UDim.new(0, 6)
+indexPadding.Parent = indexList
+
 local selectedItemId
 local selectedUserId
 local inventoryFolder
@@ -329,8 +397,8 @@ end
 local function setButtonEnabled(target, enabled)
  target.Active = enabled
  target.Selectable = enabled
- target.AutoButtonColor = enabled
- target.BackgroundColor3 = enabled and COLORS.card or COLORS.disabled
+ target.AutoButtonColor = false
+ target.BackgroundColor3 = enabled and Color3.fromRGB(55, 159, 79) or COLORS.disabled
  target.TextTransparency = enabled and 0 or 0.18
 end
 local function refreshBaseInfo()
@@ -375,6 +443,39 @@ local function clearList(frame)
   end
  end
 end
+local function renderIndex()
+ clearList(indexList)
+ local owned = {}
+ if inventoryFolder and inventoryFolder.Parent == player then
+  for _, item in ipairs(inventoryFolder:GetChildren()) do
+   if item:IsA('StringValue') then table.insert(owned, item) end
+  end
+ end
+ table.sort(owned, function(a, b) return a.Name < b.Name end)
+ indexDescription.Text = string.format('Memes guardados • %d  |  catálogo completo indisponível', #owned)
+ if #owned == 0 then
+  local empty = label(indexList, 'IndexEmpty', inventoryFolder and 'Ainda não há memes guardados.' or 'Aguardando dados do inventário…', UDim2.new(1, -12, 0, 42), UDim2.new(), Enum.Font.Gotham, COLORS.muted)
+  empty.ZIndex = 4
+  return
+ end
+ for position, item in ipairs(owned) do
+  local text = tostring(item.Value)
+  local income = item:GetAttribute('Income')
+  if typeof(income) == 'number' then text ..= '  •  +' .. formatValue(income) .. '/s' end
+  local row = label(indexList, 'IndexMeme_' .. tostring(position), '🧠  ' .. text, UDim2.new(1, -8, 0, 42), UDim2.new(), Enum.Font.GothamBold, COLORS.text)
+  row.LayoutOrder = position
+  row.BackgroundColor3 = position % 2 == 0 and Color3.fromRGB(49, 121, 66) or Color3.fromRGB(59, 139, 76)
+  row.BackgroundTransparency = 0
+  row.TextXAlignment = Enum.TextXAlignment.Left
+  row.TextSize = 14
+  row.ZIndex = 4
+  corner(row, 7)
+  local rowStroke = Instance.new('UIStroke')
+  rowStroke.Color = COLORS.stroke
+  rowStroke.Thickness = 1
+  rowStroke.Parent = row
+ end
+end
 local function renderInventory()
  local children = {}
  if inventoryFolder and inventoryFolder.Parent == player then
@@ -416,6 +517,7 @@ local function renderInventory()
   local empty = label(inventoryList, 'InventoryEmpty', inventoryFolder and 'Nenhum meme guardado.' or 'Aguardando dados dos memes…', UDim2.new(1, -8, 0, 34), UDim2.new(0, 4, 0, 4), Enum.Font.Gotham, COLORS.muted)
   empty.ZIndex = 4
  end
+ renderIndex()
 end
 local function bindInventory(folder)
  disconnectAll(inventoryConnections)
@@ -441,7 +543,7 @@ local function getRoot(targetPlayer)
  return character and character:FindFirstChild('HumanoidRootPart') or nil
 end
 local function refreshNearbyPlayers()
- local root = getRoot(player)
+ local root =getRoot(player)
  local candidates = {}
  if root then
   for _, other in ipairs(Players:GetPlayers()) do
@@ -496,11 +598,11 @@ local function bindLeaderstats(folder)
  observedStats = {}
  local function refreshCoins()
   local object = observedStats.Coins
-  coinsValue.Text = 'Moedas: ' .. formatValue(object and object.Value)
+  coinsValue.Text = '🪙 Moedas: ' .. formatValue(object and object.Value)
  end
  local function refreshSpeed()
   local object = observedStats.Speed
-  speedValue.Text = 'Vel.: ' .. formatValue(object and object.Value)
+  speedValue.Text = '⚡ Vel.: ' .. formatValue(object and object.Value)
  end
  local function watchValue(name, changed)
   local object = folder and folder:FindFirstChild(name)
@@ -570,6 +672,7 @@ local function setShopOpen(open)
  end
 end
 shopToggle.Activated:Connect(function()
+ indexPanel.Visible = false
  setShopOpen(not shopOpen)
  if shopOpen then
   bindRemote()
@@ -581,6 +684,12 @@ shopToggle.Activated:Connect(function()
  end
 end)
 closeButton.Activated:Connect(function() setShopOpen(false) end)
+indexToggle.Activated:Connect(function()
+ setShopOpen(false)
+ indexPanel.Visible = not indexPanel.Visible
+ if indexPanel.Visible then renderIndex() end
+end)
+indexClose.Activated:Connect(function() indexPanel.Visible = false end)
 baseUpgrade.Activated:Connect(function()
  local level = safeNumber(player:GetAttribute('BaseLevel'))
  if level == nil then setStatus('Dados da base ainda não chegaram.'); return end
@@ -666,10 +775,18 @@ local function updateLayout()
  if not shopScale then shopScale = Instance.new('UIScale'); shopScale.Parent = shop end
  shopScale.Scale = shopFactor
  shop.Size = UDim2.new(0.92 / shopFactor, 0, 0, 388)
- shop.Position = UDim2.new(0.5, 0, viewport.Y < 620 and 0.36 or 0.48, 0)
+ shop.Position = UDim2.new(0.5, 0, viewport.Y < 620 and 0.40 or 0.48, 0)
+ local indexFactor = math.clamp(math.min(1, (viewport.Y * 0.72) / 350, viewport.X / 340), 0.58, 1)
+ local indexScale = indexPanel:FindFirstChildOfClass('UIScale')
+ if not indexScale then indexScale = Instance.new('UIScale'); indexScale.Parent = indexPanel end
+ indexScale.Scale = indexFactor
+ indexPanel.Size = UDim2.new(0, 340, 0, 350)
  local hudHeight = math.clamp(viewport.Y * 0.38, 170, 218)
  panel.Size = UDim2.new(math.min(0.92, (viewport.X - 18) / viewport.X), 0, 0, hudHeight)
- shopToggle.Position = UDim2.new(0.5, 0, 0, hudHeight + 18)
+ shopToggle.Size = UDim2.new(0, math.clamp(viewport.X * 0.31, 104, 122), 0, 44)
+ indexToggle.Size = shopToggle.Size
+ shopToggle.Position = UDim2.new(0, 12, 0, hudHeight + 16)
+ indexToggle.Position = UDim2.new(0, 12, 0, hudHeight + 66)
  bottomStats.Position = UDim2.new(1, -10, 1, -104)
  resetLabel.Position = UDim2.new(0, 10, 1, -104)
  local cardWidth = math.clamp((viewport.X - 34) / 2, 136, 190)
@@ -716,6 +833,7 @@ local function animateHudIn(object, delaySeconds)
 end
 animateHudIn(panel, 0)
 animateHudIn(shopToggle, 0.07)
+animateHudIn(indexToggle, 0.11)
 animateHudIn(resetLabel, 0.13)
 animateHudIn(bottomStats, 0.19)
 updateResetTimer()
