@@ -70,10 +70,10 @@ local function button(parent, name, text, size, position)
  limit.MinTextSize = 10
  limit.MaxTextSize = 17
  limit.Parent = item
- corner(item, 2)
+ corner(item, 6)
  local outline = Instance.new('UIStroke')
  outline.Color = COLORS.stroke
- outline.Thickness = 3
+ outline.Thickness = 2
  outline.Transparency = 0.05
  outline.Parent = item
  item.Parent = parent
@@ -100,8 +100,10 @@ local function formatValue(value)
  return 'Aguardando'
 end
 local function safeNumber(value)
- if typeof(value) ~= 'number' or value ~= value or math.abs(value) == math.huge then return nil end
- return value
+ if type(value) ~= 'number' then return nil end
+ local numberValue = value :: number
+ if numberValue ~= numberValue or math.abs(numberValue) == math.huge then return nil end
+ return numberValue
 end
 
 local gui = Instance.new('ScreenGui')
@@ -115,14 +117,13 @@ local panel = Instance.new('Frame')
 panel.Name = 'InfoPanel'
 panel.AnchorPoint = Vector2.new(0.5, 0)
 panel.Position = UDim2.new(0.5, 0, 0, 10)
-panel.Size = UDim2.new(0.92, 0, 0, 218)
+panel.Size = UDim2.new(0.92, 0, 0, 96)
 panel.BackgroundColor3 = COLORS.panel
 panel.BackgroundTransparency = 0.08
 panel.BorderSizePixel = 0
 panel.Active = false
 panel.Selectable = false
 panel.Parent = gui
-panel.Visible = false
 corner(panel, 16)
 local panelStroke = Instance.new('UIStroke')
 panelStroke.Color = COLORS.stroke
@@ -141,8 +142,8 @@ local statsRow = Instance.new('Frame')
 statsRow.Name = 'Stats'
 statsRow.BackgroundTransparency = 1
 statsRow.BorderSizePixel = 0
-statsRow.Position = UDim2.new(0, 0, 0, 31)
-statsRow.Size = UDim2.new(1, 0, 0, 42)
+statsRow.Position = UDim2.new(0, 0, 0, 27)
+statsRow.Size = UDim2.new(1, 0, 0, 38)
 statsRow.Active = false
 statsRow.Parent = panel
 local statsLayout = Instance.new('UIListLayout')
@@ -174,8 +175,10 @@ for index, definition in ipairs({ { key = 'memes', title = '🧠 MEMES' }, { key
  value.TextXAlignment = Enum.TextXAlignment.Center
  values[definition.key] = value
 end
-local helpHeading = label(panel, 'HelpHeading', 'COMO JOGAR', UDim2.new(1, 0, 0, 17), UDim2.new(0, 0, 0, 79), Enum.Font.GothamBold, COLORS.accent)
+local helpHeading = label(panel, 'HelpHeading', 'PEGUE MEMES  •  LEVE À BASE  •  CORRA NA ESTEIRA', UDim2.new(1, 0, 0, 16), UDim2.new(0, 0, 0, 68), Enum.Font.GothamBold, COLORS.accent)
+helpHeading.TextXAlignment = Enum.TextXAlignment.Center
 local instructions = label(panel, 'Instructions', '', UDim2.new(1, 0, 0, 68), UDim2.new(0, 0, 0, 98), Enum.Font.GothamMedium, COLORS.text)
+instructions.Visible = false
 instructions.Text = table.concat({ '• Pegue memes pelo mapa e fuja das criaturas.', '• Leve os memes até sua base.', '• Corra na esteira para ganhar velocidade.' }, string.char(10))
 instructions.TextXAlignment = Enum.TextXAlignment.Left
 instructions.TextYAlignment = Enum.TextYAlignment.Top
@@ -202,11 +205,11 @@ resetStroke.Color = COLORS.stroke
 resetStroke.Thickness = 1
 resetStroke.Transparency = 0.25
 resetStroke.Parent = resetLabel
-local shopToggle = button(gui, 'ShopToggle', '🛒  Loja', UDim2.new(0, 96, 0, 32), UDim2.new(0, 12, 0.34, 0))
+local shopToggle = button(gui, 'ShopToggle', '🛒  LOJA', UDim2.new(0, 112, 0, 38), UDim2.new(0, 10, 0, 108))
 shopToggle.AnchorPoint = Vector2.new(0, 0)
 shopToggle.BackgroundColor3 = Color3.fromRGB(47, 171, 79)
 shopToggle.TextSize = 18
-local indexToggle = button(gui, 'IndexToggle', '📖  Índice', UDim2.new(0, 96, 0, 32), UDim2.new(0, 12, 0.34, 38))
+local indexToggle = button(gui, 'IndexToggle', '📖  ÍNDICE', UDim2.new(0, 112, 0, 38), UDim2.new(0, 10, 0, 152))
 indexToggle.AnchorPoint = Vector2.new(0, 0)
 indexToggle.BackgroundColor3 = COLORS.blue
 indexToggle.TextSize = 16
@@ -545,7 +548,7 @@ local function getRoot(targetPlayer)
  return character and character:FindFirstChild('HumanoidRootPart') or nil
 end
 local function refreshNearbyPlayers()
- local root =getRoot(player)
+ local root = getRoot(player)
  local candidates = {}
  if root then
   for _, other in ipairs(Players:GetPlayers()) do
@@ -575,7 +578,7 @@ local function refreshNearbyPlayers()
  local selectedStillNearby = false
  for index, entry in ipairs(candidates) do
   local target = entry.player
-  local text = target.DisplayName .. ' (@' .. target.Name .. ') • ' .. tostring(math.floor(entry.distance + 0.5)) .. ' studs'
+  local text = target.DisplayName .. ' (@' .. target.Name .. ')'
   local row = button(playersList, 'Player_' .. tostring(target.UserId), text, UDim2.new(1, -4, 0, 34), UDim2.new())
   row.LayoutOrder = index
   row.TextXAlignment = Enum.TextXAlignment.Left
@@ -600,11 +603,11 @@ local function bindLeaderstats(folder)
  observedStats = {}
  local function refreshCoins()
   local object = observedStats.Coins
-  coinsValue.Text = '🪙 Moedas: ' .. formatValue(object and object.Value)
+  coinsValue.Text = '🪙 ' .. formatValue(object and object.Value)
  end
  local function refreshSpeed()
   local object = observedStats.Speed
-  speedValue.Text = '⚡ Vel.: ' .. formatValue(object and object.Value)
+  speedValue.Text = '⚡ ' .. formatValue(object and object.Value)
  end
  local function watchValue(name, changed)
   local object = folder and folder:FindFirstChild(name)
@@ -655,9 +658,13 @@ local function requestAction(action, ...)
  return true
 end
 local shopScale
+local indexScale
+local indexBaseScale = 1
 local shopBaseScale = 1
 local shopOpen = false
+local indexOpen = false
 local function setShopOpen(open)
+ if not shopScale then shopScale = Instance.new('UIScale'); shopScale.Parent = shop; shopScale.Scale = shopBaseScale end
  shopOpen = open
  if open then
   shop.Visible = true
@@ -673,8 +680,20 @@ local function setShopOpen(open)
   end)
  end
 end
+local function setIndexOpen(open)
+ if not indexScale then indexScale = Instance.new('UIScale'); indexScale.Parent = indexPanel; indexScale.Scale = indexBaseScale end
+ indexOpen = open
+ if open then
+  indexPanel.Visible = true
+  indexScale.Scale = indexBaseScale * 0.94
+  TweenService:Create(indexScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = indexBaseScale }):Play()
+ else
+  TweenService:Create(indexScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = indexBaseScale * 0.94 }):Play()
+  task.delay(0.15, function() if not indexOpen then indexPanel.Visible = false; indexScale.Scale = indexBaseScale end end)
+ end
+end
 shopToggle.Activated:Connect(function()
- indexPanel.Visible = false
+ setIndexOpen(false)
  setShopOpen(not shopOpen)
  if shopOpen then
   bindRemote()
@@ -688,10 +707,10 @@ end)
 closeButton.Activated:Connect(function() setShopOpen(false) end)
 indexToggle.Activated:Connect(function()
  setShopOpen(false)
- indexPanel.Visible = not indexPanel.Visible
- if indexPanel.Visible then renderIndex() end
+ setIndexOpen(not indexOpen)
+ if indexOpen then renderIndex() end
 end)
-indexClose.Activated:Connect(function() indexPanel.Visible = false end)
+indexClose.Activated:Connect(function() setIndexOpen(false) end)
 baseUpgrade.Activated:Connect(function()
  local level = safeNumber(player:GetAttribute('BaseLevel'))
  if level == nil then setStatus('Dados da base ainda não chegaram.'); return end
@@ -772,26 +791,31 @@ local function updateLayout()
  local camera = Workspace.CurrentCamera
  if not camera then return end
  local viewport = camera.ViewportSize
+ if viewport.X <= 0 or viewport.Y <= 0 then return end
  local shopFactor = math.clamp(math.min(1, (viewport.Y * 0.68) / 388, viewport.X / 350), 0.55, 1)
  shopBaseScale = shopFactor
  if not shopScale then shopScale = Instance.new('UIScale'); shopScale.Parent = shop end
  shopScale.Scale = shopFactor
- shop.Size = UDim2.new(0.92 / shopFactor, 0, 0, 388)
+ shop.Size = UDim2.new(math.min(0.92, 430 / viewport.X) / shopFactor, 0, 0, 388)
  shop.Position = UDim2.new(0.5, 0, viewport.Y < 620 and 0.40 or 0.48, 0)
  local indexFactor = math.clamp(math.min(1, (viewport.Y * 0.72) / 350, viewport.X / 340), 0.58, 1)
- local indexScale = indexPanel:FindFirstChildOfClass('UIScale')
+ indexScale = indexPanel:FindFirstChildOfClass('UIScale')
  if not indexScale then indexScale = Instance.new('UIScale'); indexScale.Parent = indexPanel end
+ indexBaseScale = indexFactor
  indexScale.Scale = indexFactor
  indexPanel.Size = UDim2.new(0, 340, 0, 350)
- local hudHeight = math.clamp(viewport.Y * 0.38, 170, 218)
- panel.Size = UDim2.new(math.min(0.92, (viewport.X - 18) / viewport.X), 0, 0, hudHeight)
- shopToggle.Size = UDim2.new(0, math.clamp(viewport.X * 0.16, 84, 110), 0, 32)
+ local hudHeight = math.clamp(viewport.Y * 0.12, 88, 102)
+ local hudWidth = math.min(0.92, 520 / viewport.X, (viewport.X - 18) / viewport.X)
+ panel.Size = UDim2.new(hudWidth, 0, 0, hudHeight)
+ local toggleWidth = math.clamp(viewport.X * 0.30, 96, 118)
+ shopToggle.Size = UDim2.new(0, toggleWidth, 0, 36)
  indexToggle.Size = shopToggle.Size
- shopToggle.Position = UDim2.new(0, 12, 0.34, 0)
- indexToggle.Position = UDim2.new(0, 12, 0.34, 38)
- bottomStats.Position = UDim2.new(1, -10, 1, -104)
- resetLabel.Position = UDim2.new(0, 10, 1, -104)
- local cardWidth = math.clamp((viewport.X - 34) / 2, 136, 190)
+ shopToggle.Position = UDim2.new(0, 10, 0, hudHeight + 12)
+ indexToggle.Position = UDim2.new(0, 10, 0, hudHeight + 54)
+ local bottomOffset = math.clamp(viewport.Y * 0.29, 165, 230)
+ bottomStats.Position = UDim2.new(1, -10, 1, -bottomOffset)
+ resetLabel.Position = UDim2.new(0, 10, 1, -bottomOffset)
+ local cardWidth = math.clamp((viewport.X - 28) / 2, 80, 174)
  local cardHeight = viewport.X < 370 and 38 or 42
  bottomStats.Size = UDim2.new(0, cardWidth, 0, cardHeight)
  resetLabel.Size = UDim2.new(0, cardWidth, 0, cardHeight)
