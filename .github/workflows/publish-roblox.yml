@@ -20,20 +20,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-publish:
-    name: Validar, compilar e publicar
-    if: ${{ inputs.confirm_publish == 'yes' }}
+  build:
+    name: Validar e compilar com Rojo
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
       - name: Baixar código do repositório
         uses: actions/checkout@v4
 
-      - name: Instalar Rojo
-        uses: rojo-rbx/setup-rojo@v1
-        with:
-          version: "7.5.1"
+      - name: Instalar Rojo 7.5.1
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-7.5.1-linux-x86_64.zip \
+            --output /tmp/rojo.zip
+          mkdir -p /tmp/rojo
+          unzip -q /tmp/rojo.zip -d /tmp/rojo
+          test -x /tmp/rojo/rojo
+          sudo install /tmp/rojo/rojo /usr/local/bin/rojo
+          rojo --version
 
       - name: Verificar configuração Rojo
         run: |
@@ -68,6 +72,27 @@ jobs:
           print(f"XML válido: {size} bytes")
           PY
 
+      - name: Guardar build validado
+        uses: actions/upload-artifact@v4
+        with:
+          name: roblox-place-build
+          path: build/game.rbxlx
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Publicar no Roblox Open Cloud
+    needs: build
+    if: ${{ inputs.confirm_publish == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Baixar build validado
+        uses: actions/download-artifact@v4
+        with:
+          name: roblox-place-build
+          path: build
+
       - name: Verificar configurações de publicação
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
@@ -77,8 +102,9 @@ jobs:
           test -n "$ROBLOX_API_KEY" || { echo "::error::Secret ROBLOX_API_KEY não configurado."; exit 1; }
           [[ "$ROBLOX_UNIVERSE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_UNIVERSE_ID ausente ou inválido."; exit 1; }
           [[ "$ROBLOX_PLACE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_PLACE_ID ausente ou inválido."; exit 1; }
+          test -s build/game.rbxlx
 
-      - name: Publicar lugar no Roblox Open Cloud
+      - name: Publicar lugar no Roblox
         id: publish
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
@@ -115,7 +141,7 @@ jobs:
           )"
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Publicação aceita pelo Roblox. Versão: $version"
+          echo "Publicação concluída. Versão: $version"
 
       - name: Resumo da publicação
         if: success()
@@ -138,8 +164,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   skipped:
-    name: Publicação não confirmada
+    name: Build validado, publicação não solicitada
+    needs: build
     if: ${{ inputs.confirm_publish != 'yes' }}
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Publicação cancelada. Execute novamente e selecione yes para confirmar."
+      - run: echo "Build concluído. Publicação não executada porque a confirmação foi no."
