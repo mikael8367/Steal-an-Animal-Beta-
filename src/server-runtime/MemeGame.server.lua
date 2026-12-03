@@ -78,6 +78,12 @@ end
 local function makeBase(i,c,out)
  local x,z=c.X,c.Z local m=Instance.new("Model") m.Name="PlayerBase_"..i m:SetAttribute("BaseIndex",i) m.Parent=world
  local floor=part(m,"GardenFloor",Vector3.new(W,1,D),Vector3.new(x,0,z),Color3.fromRGB(111,227,47),Enum.Material.SmoothPlastic,true) m.PrimaryPart=floor
+ -- Quadriculado leve por cima do piso, apenas decorativo e sem colisão.
+ for col=0,3 do for row=0,3 do
+  local tint=(col+row)%2==0 and Color3.fromRGB(119,230,57) or Color3.fromRGB(98,214,40)
+  local tile=part(m,"BaseGrassTile",Vector3.new(W/4,.04,D/4),Vector3.new(x-W/2+(col+.5)*W/4,.53,z-D/2+(row+.5)*D/4),tint,Enum.Material.SmoothPlastic,false)
+  tile.CanQuery=false
+ end end
  local gate=out.Z>0 and "north" or "south"
  for _,side in ipairs({"north","south","west","east"}) do edge(m,x,z,side,gate) end
  local sign=part(m,"BaseSign",Vector3.new(11,1,1),Vector3.new(x,5.5,z-D/2+2),Color3.fromRGB(70,174,35),Enum.Material.SmoothPlastic,false)
@@ -114,12 +120,18 @@ for _,side in ipairs({-1,1}) do
   if clear then
    for row=0,2 do
     local color=(section+row)%2==0 and Color3.fromRGB(182,115,61) or Color3.fromRGB(157,96,50)
-    part(world,"DirtSquare",Vector3.new(3,9,84),Vector3.new(side*130,4.5+row*9,z),color,Enum.Material.SmoothPlastic,true)
+    part(world,"DirtSquare",Vector3.new(3,9,98),Vector3.new(side*130,4.5+row*9,z),color,Enum.Material.SmoothPlastic,true)
    end
-   part(world,"GrassWallTop",Vector3.new(4,1,84),Vector3.new(side*130,27.5,z),Color3.fromRGB(66,220,36),Enum.Material.SmoothPlastic,true)
+   part(world,"GrassWallTop",Vector3.new(4,1,98),Vector3.new(side*130,27.5,z),Color3.fromRGB(66,220,36),Enum.Material.SmoothPlastic,true)
   end
  end
 end
+-- Corredor central gramado em quadrados menores, sem afetar colisões.
+for col=0,11 do for row=0,1 do
+ local tint=(col+row)%2==0 and Color3.fromRGB(108,224,45) or Color3.fromRGB(81,205,33)
+ local tile=part(world,"WalkwayGrassTile",Vector3.new(20,.04,8),Vector3.new(-110+col*20,-.36,596+row*8),tint,Enum.Material.SmoothPlastic,false)
+ tile.CanQuery=false
+end end
 -- Oito terrenos em duas filas, com portões voltados para o corredor entre eles.
 for i=1,8 do
  local row=i<=4 and -1 or 1 local column=(i-1)%4
