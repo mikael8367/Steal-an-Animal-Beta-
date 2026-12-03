@@ -108,6 +108,10 @@ jobs:
               "roube-meme-global-announcement",
               "FilterStringAsync",
               "PublishAsync",
+              "lastRemoteCallAt",
+              "lastUnauthorizedLogAt",
+              "REMOTE_CALL_INTERVAL",
+              "UserId",
           ]
           missing = [token for token in required if token not in source]
           if missing:
