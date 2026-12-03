@@ -93,10 +93,10 @@ local function edge(parent,x,z,side,gate)
 end
 local function makeBase(i,c,out)
  local x,z=c.X,c.Z local m=Instance.new("Model") m.Name="PlayerBase_"..i m:SetAttribute("BaseIndex",i) m.Parent=world
- local floor=part(m,"GardenFloor",Vector3.new(W,1,D),Vector3.new(x,0,z),Color3.fromRGB(111,227,47),Enum.Material.SmoothPlastic,true) m.PrimaryPart=floor
+ local floor=part(m,"GardenFloor",Vector3.new(W,1,D),Vector3.new(x,0,z),Color3.fromRGB(176,233,102),Enum.Material.SmoothPlastic,true) m.PrimaryPart=floor
  -- Quadriculado leve por cima do piso, apenas decorativo e sem colisão.
  for col=0,3 do for row=0,3 do
-  local tint=(col+row)%2==0 and Color3.fromRGB(119,230,57) or Color3.fromRGB(98,214,40)
+  local tint=(col+row)%2==0 and Color3.fromRGB(184,239,116) or Color3.fromRGB(168,229,98)
   local tile=part(m,"BaseGrassTile",Vector3.new(W/4,.04,D/4),Vector3.new(x-W/2+(col+.5)*W/4,.53,z-D/2+(row+.5)*D/4),tint,Enum.Material.SmoothPlastic,false)
   tile.CanQuery=false
  end end
@@ -133,13 +133,45 @@ local function makeBase(i,c,out)
  local baseUp=prompt(baseConsole,"Melhorar","Capacidade da base",10,.45)
  return {index=i,model=m,center=c,spawn=spawn,belt=belt,console=console,baseConsole=baseConsole,altar=altar,dp=dp,up=up,baseUp=baseUp,sign=signText}
 end
-part(world,"IslandFoundation",Vector3.new(1600,10,1600),Vector3.new(0,-5.5,0),Color3.fromRGB(163,105,58),Enum.Material.SmoothPlastic,true)
-for gx=-10,9 do for gz=-10,9 do
- local color=(gx+gz)%2==0 and Color3.fromRGB(92,220,35) or Color3.fromRGB(73,202,31)
- part(world,"GrassSquare",Vector3.new(80,.08,80),Vector3.new(gx*80+40,-.46,gz*80+40),color,Enum.Material.SmoothPlastic,false)
+-- Uma ilha retangular compacta dá contorno legível ao mapa e mantém as 14 áreas
+-- de coleta e as 8 bases existentes dentro dos limites do terreno.
+local ARENA_MIN_X,ARENA_MIN_Z=-600,-600
+local ARENA_WIDTH,ARENA_DEPTH,ARENA_GRID=1200,1400,50
+local ARENA_MAX_X,ARENA_MAX_Z=ARENA_MIN_X+ARENA_WIDTH,ARENA_MIN_Z+ARENA_DEPTH
+local ARENA_CENTER_Z=ARENA_MIN_Z+ARENA_DEPTH/2
+part(world,"IslandFoundation",Vector3.new(ARENA_WIDTH,10,ARENA_DEPTH),Vector3.new(0,-5.5,ARENA_CENTER_Z),Color3.fromRGB(163,105,58),Enum.Material.SmoothPlastic,true)
+for gx=0,ARENA_WIDTH/ARENA_GRID-1 do for gz=0,ARENA_DEPTH/ARENA_GRID-1 do
+ local color=(gx+gz)%2==0 and Color3.fromRGB(183,237,105) or Color3.fromRGB(170,228,91)
+ part(world,"GrassSquare",Vector3.new(ARENA_GRID,.08,ARENA_GRID),Vector3.new(ARENA_MIN_X+(gx+.5)*ARENA_GRID,-.46,ARENA_MIN_Z+(gz+.5)*ARENA_GRID),color,Enum.Material.SmoothPlastic,false)
 end end
 
--- Paredes quadriculadas: segmentos inteiros são omitidos ao redor de cada área;
+-- Muralha de terra quadriculada no perímetro, com uma borda verde contínua.
+-- Os segmentos são gerados apenas pelo runtime deste projeto; não se limpa Workspace.
+local function perimeterWall(horizontal,edgeCoord,startCoord,length,name)
+ local segmentLength=32
+ local count=math.ceil(length/segmentLength)
+ for index=0,count-1 do
+  local alongLength=math.min(segmentLength,length-index*segmentLength)
+  local along=startCoord+index*segmentLength+alongLength/2
+  for row=0,1 do
+   local color=(index+row)%2==0 and Color3.fromRGB(171,105,58) or Color3.fromRGB(151,88,49)
+   local size=horizontal and Vector3.new(alongLength,12,2.5) or Vector3.new(2.5,12,alongLength)
+   local position=horizontal and Vector3.new(along,-.5+6+row*12,edgeCoord) or Vector3.new(edgeCoord,-.5+6+row*12,along)
+   part(world,name,size,position,color,Enum.Material.SmoothPlastic,true)
+  end
+ end
+end
+perimeterWall(true,ARENA_MIN_Z,ARENA_MIN_X,ARENA_WIDTH,"ArenaDirtWall")
+perimeterWall(true,ARENA_MAX_Z,ARENA_MIN_X,ARENA_WIDTH,"ArenaDirtWall")
+perimeterWall(false,ARENA_MIN_X,ARENA_MIN_Z,ARENA_DEPTH,"ArenaDirtWall")
+perimeterWall(false,ARENA_MAX_X,ARENA_MIN_Z,ARENA_DEPTH,"ArenaDirtWall")
+local rimColor=Color3.fromRGB(43,255,35)
+part(world,"ArenaGreenRim",Vector3.new(ARENA_WIDTH+12,1,12),Vector3.new(0,24,ARENA_MIN_Z),rimColor,Enum.Material.SmoothPlastic,true)
+part(world,"ArenaGreenRim",Vector3.new(ARENA_WIDTH+12,1,12),Vector3.new(0,24,ARENA_MAX_Z),rimColor,Enum.Material.SmoothPlastic,true)
+part(world,"ArenaGreenRim",Vector3.new(12,1,ARENA_DEPTH+12),Vector3.new(ARENA_MIN_X,24,ARENA_CENTER_Z),rimColor,Enum.Material.SmoothPlastic,true)
+part(world,"ArenaGreenRim",Vector3.new(12,1,ARENA_DEPTH+12),Vector3.new(ARENA_MAX_X,24,ARENA_CENTER_Z),rimColor,Enum.Material.SmoothPlastic,true)
+
+-- Paredes quadriculadas internas: segmentos inteiros são omitidos ao redor de cada área;
 -- a folga cobre a largura da parede mais o raio do campo, mantendo as rotas abertas.
 for _,side in ipairs({-1,1}) do
  -- Estende as paredes ate depois das bases (z 575 e 625), sem bloquear os portoes.
@@ -157,10 +189,10 @@ for _,side in ipairs({-1,1}) do
    for brick=0,4 do
     local brickZ=z-40+brick*20
     for row=0,2 do
-     local color=(section+brick+row)%2==0 and Color3.fromRGB(182,115,61) or Color3.fromRGB(157,96,50)
+     local color=(section+brick+row)%2==0 and Color3.fromRGB(171,105,58) or Color3.fromRGB(151,88,49)
      part(world,"DirtSquare",Vector3.new(3,9,20),Vector3.new(side*130,4.5+row*9,brickZ),color,Enum.Material.SmoothPlastic,true)
     end
-    local topColor=brick%2==0 and Color3.fromRGB(66,220,36) or Color3.fromRGB(78,210,42)
+    local topColor=brick%2==0 and Color3.fromRGB(43,255,35) or Color3.fromRGB(66,240,42)
     part(world,"GrassWallTop",Vector3.new(4,1,20),Vector3.new(side*130,27.5,brickZ),topColor,Enum.Material.SmoothPlastic,true)
    end
   end

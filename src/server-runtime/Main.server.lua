@@ -374,36 +374,34 @@ local function getOrCreatePart(name, className)
 	return instance
 end
 
-local base = getOrCreatePart("TestBase", "Part")
-base.Anchored = true
-base.CanCollide = true
-base.Size = Vector3.new(200, 1, 200)
-base.Position = Vector3.new(0, -0.5, 0)
-base.Material = Enum.Material.Grass
-base.Color = Color3.fromRGB(91, 154, 76)
-base.TopSurface = Enum.SurfaceType.Smooth
-base.BottomSurface = Enum.SurfaceType.Smooth
+-- Remove somente os três blocos de teste nomeados que este script legado gerava.
+-- Objetos desconhecidos no Workspace são preservados.
+local function removeLegacyTestPart(name, className)
+	local existing = workspace:FindFirstChild(name)
+	if not existing then
+		return
+	end
+	if existing:IsA(className) then
+		existing:Destroy()
+	else
+		warn(("[Roube um Meme Remasterizado] '%s' foi preservado: tipo inesperado %s."):format(name, existing.ClassName))
+	end
+end
+removeLegacyTestPart("TestBase", "Part")
+removeLegacyTestPart("CentralTestPlatform", "Part")
+removeLegacyTestPart("CentralTestSpawn", "SpawnLocation")
 
-local platform = getOrCreatePart("CentralTestPlatform", "Part")
-platform.Anchored = true
-platform.CanCollide = true
-platform.Size = Vector3.new(48, 2, 48)
-platform.Position = Vector3.new(0, 1, 0)
-platform.Material = Enum.Material.Concrete
-platform.Color = Color3.fromRGB(90, 90, 96)
-platform.TopSurface = Enum.SurfaceType.Smooth
-platform.BottomSurface = Enum.SurfaceType.Smooth
-
-local spawn = getOrCreatePart("CentralTestSpawn", "SpawnLocation")
+-- Spawn verde discreto diretamente sobre o gramado quadriculado da arena.
+local spawn = getOrCreatePart("ArenaSpawn", "SpawnLocation")
 spawn.Anchored = true
 spawn.CanCollide = true
 spawn.Neutral = true
 spawn.AllowTeamChangeOnTouch = false
 spawn.Size = Vector3.new(8, 1, 8)
-spawn.Position = Vector3.new(0, 2.5, 0)
+spawn.Position = Vector3.new(0, 0.08, 0)
 spawn.Material = Enum.Material.Neon
-spawn.Color = Color3.fromRGB(70, 190, 110)
-spawn.Transparency = 0.15
+spawn.Color = Color3.fromRGB(70, 190, 70)
+spawn.Transparency = 0.1
 spawn.Duration = 0
 
-print("[Roube um Meme Remasterizado] Mapa de teste criado; painel administrativo carregado.")
+print("[Roube um Meme Remasterizado] Spawn verde da arena configurado; painel administrativo carregado.")
