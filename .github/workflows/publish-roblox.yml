@@ -102,6 +102,12 @@ jobs:
               "MessagingService:SubscribeAsync",
               "TeleportService:TeleportAsync",
               "roube-meme-live-update",
+              "AdminGlobalAnnouncement",
+              "mais9999250",
+              "alerandrosilva1",
+              "roube-meme-global-announcement",
+              "FilterStringAsync",
+              "PublishAsync",
           ]
           missing = [token for token in required if token not in source]
           if missing:
@@ -112,8 +118,16 @@ jobs:
 
           starter_player = root.find("./Item[@class='StarterPlayer']")
           scripts = starter_player.find("./Item[@class='StarterPlayerScripts']") if starter_player is not None else None
-          if scripts is None or named_child(scripts, "LocalScript", "Main") is None:
+          client_script = named_child(scripts, "LocalScript", "Main") if scripts is not None else None
+          if client_script is None:
               raise SystemExit("LocalScript Main não está dentro de StarterPlayerScripts.")
+          client_props = client_script.find("./Properties")
+          client_source_node = client_props.find("./string[@name='Source']") if client_props is not None else None
+          client_source = client_source_node.text if client_source_node is not None and client_source_node.text else ""
+          client_required = ["AdminOpenButton", "AdminPanel", "GlobalAnnouncement", "mais9999250", "alerandrosilva1", "FireServer"]
+          client_missing = [token for token in client_required if token not in client_source]
+          if client_missing:
+              raise SystemExit("Painel cliente incompleto; faltando: " + ", ".join(client_missing))
 
           for item in root.findall("./Item"):
               if item.attrib.get("class") == "Script":
