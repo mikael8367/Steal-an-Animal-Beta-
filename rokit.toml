@@ -1,0 +1,4 @@
+# Ferramentas do projeto instaladas pelo Rokit.
+# A versão é fixada para builds reproduzíveis.
+[tools]
+rojo = "rojo-rbx/rojo@7.5.1"
