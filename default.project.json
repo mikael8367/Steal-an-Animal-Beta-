@@ -7,7 +7,7 @@
       "Shared": {
         "$className": "Folder",
         "Main": {
-          "$path": "src/shared/init.lua"
+          "$path": "src/shared/Main.module.lua"
         }
       }
     },
