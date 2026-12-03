@@ -93,6 +93,10 @@ jobs:
           name: roblox-place-build
           path: build
 
+      - name: Bloquear publicação até importar o jogo real
+        run: |
+          test -f PUBLISH_READY || { echo "::error::Publicação bloqueada: importe e teste o projeto Roblox real e só então crie o arquivo PUBLISH_READY na raiz."; exit 1; }
+
       - name: Verificar configurações de publicação
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
