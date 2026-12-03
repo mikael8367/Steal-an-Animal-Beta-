@@ -9,19 +9,21 @@
       }
     },
     "ServerScriptService": {
-      "$path": "src/server"
+      "$className": "ServerScriptService",
+      "$path": "src/server-runtime"
+    },
+    "Workspace": {
+      "$className": "Workspace"
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
-        "$path": "src/client"
+        "$className": "StarterPlayerScripts",
+        "$path": "src/client-runtime"
       }
     },
     "StarterGui": {
-      "$path": "src/StarterGui"
-    },
-    "Workspace": {
-      "$path": "src/Workspace"
+      "$className": "StarterGui"
     }
   }
 }
