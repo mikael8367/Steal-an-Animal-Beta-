@@ -118,7 +118,7 @@ if isAdmin then
 	panel.Name = "AdminPanel"
 	panel.AnchorPoint = Vector2.new(1, 0)
 	panel.Position = UDim2.new(1, -14, 0, 62)
-	panel.Size = UDim2.new(0, 310, 0, 470)
+	panel.Size = UDim2.new(0, 310, 0, 500)
 	panel.ClipsDescendants = true
 	panel.BackgroundColor3 = Color3.fromRGB(25, 27, 38)
 	panel.Visible = false
@@ -298,6 +298,33 @@ if isAdmin then
 	banButton.Parent = actionRow
 	addCorner(banButton, 8)
 
+	local unbanUserIdBox = Instance.new("TextBox")
+	unbanUserIdBox.Name = "UnbanUserId"
+	unbanUserIdBox.Position = UDim2.new(0, 14, 0, 416)
+	unbanUserIdBox.Size = UDim2.new(1, -28, 0, 32)
+	unbanUserIdBox.BackgroundColor3 = Color3.fromRGB(39, 42, 56)
+	unbanUserIdBox.PlaceholderText = "UserId do jogador para desbanir"
+	unbanUserIdBox.PlaceholderColor3 = Color3.fromRGB(155, 160, 176)
+	unbanUserIdBox.Text = ""
+	unbanUserIdBox.ClearTextOnFocus = false
+	unbanUserIdBox.Font = Enum.Font.Gotham
+	unbanUserIdBox.TextColor3 = Color3.new(1, 1, 1)
+	unbanUserIdBox.TextSize = 13
+	unbanUserIdBox.Parent = panel
+	addCorner(unbanUserIdBox, 8)
+
+	local unbanButton = Instance.new("TextButton")
+	unbanButton.Name = "UnbanPlayer"
+	unbanButton.Position = UDim2.new(0, 14, 0, 454)
+	unbanButton.Size = UDim2.new(1, -28, 0, 32)
+	unbanButton.BackgroundColor3 = Color3.fromRGB(54, 125, 155)
+	unbanButton.Text = "DESBANIR POR USERID"
+	unbanButton.TextColor3 = Color3.new(1, 1, 1)
+	unbanButton.Font = Enum.Font.GothamBold
+	unbanButton.TextSize = 12
+	unbanButton.Parent = panel
+	addCorner(unbanButton, 8)
+
 	local function availableTargets()
 		local list = {}
 		for _, candidate in ipairs(Players:GetPlayers()) do
@@ -344,25 +371,39 @@ if isAdmin then
 	local moderationBusy = false
 	local function sendModeration(action)
 		if moderationBusy then return end
-		refreshTargetSelection()
-		if not selectedTarget then
-			statusLabel.Text = "Não há jogador para selecionar."
-			statusLabel.TextColor3 = Color3.fromRGB(255, 120, 120)
-			return
+		local targetUserId
+		if action == "unban" then
+			targetUserId = tonumber(unbanUserIdBox.Text)
+			if not targetUserId or targetUserId <= 0 or targetUserId % 1 ~= 0 then
+				statusLabel.Text = "Digite um UserId numérico válido."
+				statusLabel.TextColor3 = Color3.fromRGB(255, 120, 120)
+				return
+			end
+		else
+			refreshTargetSelection()
+			if not selectedTarget then
+				statusLabel.Text = "Não há jogador para selecionar."
+				statusLabel.TextColor3 = Color3.fromRGB(255, 120, 120)
+				return
+			end
+			targetUserId = selectedTarget.UserId
 		end
 		moderationBusy = true
 		kickButton.Active = false
 		banButton.Active = false
-		statusLabel.Text = action == "kick" and "Enviando expulsão..." or "Aplicando banimento..."
-		moderationRemote:FireServer(action, selectedTarget.UserId, reasonBox.Text, durationSeconds)
+		unbanButton.Active = false
+		statusLabel.Text = action == "kick" and "Enviando expulsão..." or (action == "ban" and "Aplicando banimento..." or "Solicitando desbanimento...")
+		moderationRemote:FireServer(action, targetUserId, reasonBox.Text, durationSeconds)
 		task.delay(2.5, function()
 			moderationBusy = false
 			kickButton.Active = true
 			banButton.Active = true
+			unbanButton.Active = true
 		end)
 	end
 	kickButton.Activated:Connect(function() sendModeration("kick") end)
 	banButton.Activated:Connect(function() sendModeration("ban") end)
+	unbanButton.Activated:Connect(function() sendModeration("unban") end)
 
 	Players.PlayerAdded:Connect(refreshTargetSelection)
 	Players.PlayerRemoving:Connect(function(leaving)
