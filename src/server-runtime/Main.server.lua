@@ -196,10 +196,6 @@ moderationRemote.OnServerEvent:Connect(function(admin, action, targetUserId, raw
 
 	-- Desbanimento aceita jogadores offline e sempre vale para toda a experiência.
 	if action == "unban" then
-		if targetUserId == admin.UserId or targetUserId == 1 then
-			moderationRemote:FireClient(admin, false, "Esse UserId não pode ser desbanido pelo painel.")
-			return
-		end
 		local unbanOk, unbanError = pcall(function()
 			Players:UnbanAsync({
 				UserIds = { targetUserId },
