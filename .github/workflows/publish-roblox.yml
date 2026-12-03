@@ -131,6 +131,10 @@ jobs:
           client_source_node = client_props.find("./string[@name='Source']") if client_props is not None else None
           client_source = client_source_node.text if client_source_node is not None and client_source_node.text else ""
           client_required = ["AdminOpenButton", "AdminPanel", "GlobalAnnouncement", "mais9999250", "alerandrosilva1", "FireServer"]
+          moderation_required = ["AdminModeration", "MODERAÇÃO DE JOGADORES", "ModerationTarget", "ModerationReason", "BanDuration", "KickPlayer", "BanPlayer", "FireServer"]
+          moderation_missing = [token for token in moderation_required if token not in source and token not in client_source]
+          if moderation_missing:
+              raise SystemExit("Moderação administrativa incompleta; faltando: " + ", ".join(moderation_missing))
           client_missing = [token for token in client_required if token not in client_source]
           if client_missing:
               raise SystemExit("Painel cliente incompleto; faltando: " + ", ".join(client_missing))
