@@ -185,12 +185,34 @@ moderationRemote.OnServerEvent:Connect(function(admin, action, targetUserId, raw
 	end
 	moderationLastCall[admin] = now
 
-	if action ~= "kick" and action ~= "ban" then
+	if action ~= "kick" and action ~= "ban" and action ~= "unban" then
 		moderationRemote:FireClient(admin, false, "Ação de moderação inválida.")
 		return
 	end
 	if typeof(targetUserId) ~= "number" or targetUserId <= 0 or targetUserId % 1 ~= 0 then
-		moderationRemote:FireClient(admin, false, "Jogador selecionado inválido.")
+		moderationRemote:FireClient(admin, false, "UserId inválido. Informe um número positivo.")
+		return
+	end
+
+	-- Desbanimento aceita jogadores offline e sempre vale para toda a experiência.
+	if action == "unban" then
+		if targetUserId == admin.UserId or targetUserId == 1 then
+			moderationRemote:FireClient(admin, false, "Esse UserId não pode ser desbanido pelo painel.")
+			return
+		end
+		local unbanOk, unbanError = pcall(function()
+			Players:UnbanAsync({
+				UserIds = { targetUserId },
+				ApplyToUniverse = true,
+			})
+		end)
+		if not unbanOk then
+			warn(("[Admin] UnbanAsync falhou para UserId %d: %s"):format(targetUserId, tostring(unbanError)))
+			moderationRemote:FireClient(admin, false, "O Roblox não concluiu o desbanimento. Confira BanningEnabled e tente novamente.")
+			return
+		end
+		warn(("[Admin] %s desbaniu UserId %d da experiência."):format(admin.Name, targetUserId))
+		moderationRemote:FireClient(admin, true, "Desbanimento solicitado para UserId " .. tostring(targetUserId) .. ".")
 		return
 	end
 
