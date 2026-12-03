@@ -148,7 +148,7 @@ local function setup(p)
  bind(plot.dp.Triggered,function(who) if who~=p or states[p]~=st or not near(p,plot.altar,11) or st.count==0 then return end local c=stat(p,"Coins") if not c then return end c.Value=c.Value+st.value st.count=0 st.value=0 st.zone=nil p:SetAttribute("CollectedMemes",0) end)
  bind(plot.up.Triggered,function(who) if who~=p or states[p]~=st or not near(p,plot.console,10) or st.level>=MAX_LEVEL then return end local c=stat(p,"Coins") if not c then return end local cost=20+st.level*25 if c.Value<cost then return end c.Value=c.Value-cost st.level=st.level+1 p:SetAttribute("TreadmillLevel",st.level) local v=stat(p,"Speed") if v then v.Value=BASE_SPEED+st.level*STEP end plot.up.ObjectText=st.level==MAX_LEVEL and "Nivel maximo" or "Esteira • proximo nivel "..(20+st.level*25).." moedas" end)
  local function spawnCharacter(char) task.spawn(function() local h=char:WaitForChild("Humanoid",8) local r=char:WaitForChild("HumanoidRootPart",8) if not h or not r or states[p]~=st or not plot.model.Parent then return end h.WalkSpeed=BASE_SPEED+st.level*STEP h.JumpPower=50 char:PivotTo(CFrame.new(plot.center.X,4,plot.center.Z-8))
-  movementGuard[p]={position=r.Position, sampledAt=os.clock(), graceUntil=os.clock()+5, strikes=0}
+  movementGuard[p]={position=r.Position, sampledAt=os.clock(), graceUntil=os.clock()+5, strikes=0, airborneSince=nil, airStartY=nil, upwardTime=0, hoverTime=0}
  end) end
  st.connections[#st.connections+1]=p.CharacterAdded:Connect(spawnCharacter) if p.Character then spawnCharacter(p.Character) end
 end
@@ -168,18 +168,55 @@ task.spawn(function()
     local now=os.clock()
     local guard=movementGuard[p]
     if not guard then
-     movementGuard[p]={position=r.Position,sampledAt=now,graceUntil=now+5,strikes=0}
+     movementGuard[p]={position=r.Position,sampledAt=now,graceUntil=now+5,strikes=0,airborneSince=nil,airStartY=nil,upwardTime=0,hoverTime=0}
     elseif now>=guard.graceUntil then
      local elapsed=now-guard.sampledAt
      if elapsed>=0.1 and elapsed<=1.5 then
       local delta=r.Position-guard.position
       local horizontalSpeed=Vector3.new(delta.X,0,delta.Z).Magnitude/elapsed
+      local verticalSpeed=r.AssemblyLinearVelocity.Y
       local impossibleTeleport=delta.Magnitude>100
-      if horizontalSpeed>75 or impossibleTeleport then
+
+      -- Detecta voo sustentado sem confundir um pulo ou uma queda normal.
+      local airborne=h.FloorMaterial==Enum.Material.Air
+      local impossibleFlight=false
+      if airborne then
+       if not guard.airborneSince then
+        guard.airborneSince=now
+        guard.airStartY=r.Position.Y
+        guard.upwardTime=0
+        guard.hoverTime=0
+       end
+       local airDuration=now-guard.airborneSince
+       local rise=r.Position.Y-(guard.airStartY or r.Position.Y)
+       if verticalSpeed>10 then
+        guard.upwardTime=(guard.upwardTime or 0)+elapsed
+       else
+        guard.upwardTime=math.max(0,(guard.upwardTime or 0)-elapsed*.5)
+       end
+       if airDuration>3.5 and rise>12 and math.abs(verticalSpeed)<2.5 then
+        guard.hoverTime=(guard.hoverTime or 0)+elapsed
+       else
+        guard.hoverTime=math.max(0,(guard.hoverTime or 0)-elapsed)
+       end
+       impossibleFlight=(rise>20 and airDuration>2.5)
+        or (guard.upwardTime or 0)>1.4
+        or (guard.hoverTime or 0)>2.5
+      else
+       guard.airborneSince=nil
+       guard.airStartY=nil
+       guard.upwardTime=0
+       guard.hoverTime=0
+      end
+
+      if horizontalSpeed>75 or impossibleTeleport or impossibleFlight then
        guard.strikes=guard.strikes+1
        if guard.strikes>=3 then
         guard.strikes=0
-        AntiExploit.Flag(p, impossibleTeleport and "Teleporte não autorizado detectado" or "Velocidade horizontal impossível detectada")
+        local reason=impossibleTeleport and "Teleporte não autorizado detectado"
+         or impossibleFlight and "Voo ou subida aérea impossível detectada"
+         or "Velocidade horizontal impossível detectada"
+        AntiExploit.Flag(p, reason)
        end
       else
        guard.strikes=math.max(0,guard.strikes-1)
