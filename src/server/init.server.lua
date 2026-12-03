@@ -1,4 +1,10 @@
 -- Ponto de entrada do servidor.
+-- A trava evita execução duplicada caso o builder também esteja no Workspace.
+if workspace:GetAttribute("RoubeMemeTestMapBuilt") then
+	return
+end
+workspace:SetAttribute("RoubeMemeTestMapBuilt", true)
+
 -- Base plana, plataforma central e ponto de spawn para teste.
 
 local function getOrCreatePart(name, className)
