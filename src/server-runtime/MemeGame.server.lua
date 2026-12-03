@@ -52,76 +52,80 @@ local function oriented(center,dir)
  local forward=Vector3.new(dir.X,0,dir.Z).Unit
  return CFrame.fromMatrix(center,forward,Vector3.yAxis,forward:Cross(Vector3.yAxis))
 end
-local function path(a,b)
- local d=Vector3.new(b.X-a.X,0,b.Z-a.Z) local length=d.Magnitude local dir=d.Unit local mid=(a+b)*.5
- local road=part(world,"Walkway",Vector3.new(length,.3,26),mid+Vector3.new(0,-.3,0),Color3.fromRGB(71,211,74),Enum.Material.Grass,false) road.CFrame=oriented(road.Position,dir)
- local sections=math.max(1,math.ceil(length/160)) local sectionLength=length/sections local side=Vector3.new(-dir.Z,0,dir.X)
- for n=1,sections do
-  local offset=-length/2+sectionLength*(n-.5) local center=mid+dir*offset+Vector3.new(0,8.5,0)
-  local dirt=n%2==0 and Color3.fromRGB(119,73,43) or Color3.fromRGB(148,91,54)
-  for _,sign in ipairs({-1,1}) do
-   local wallPos=center+side*(sign*14)
-   local wall=part(world,"CheckerDirtWall",Vector3.new(sectionLength,18,2),wallPos,dirt,Enum.Material.Ground,true) wall.CFrame=oriented(wallPos,dir)
-   local capPos=wallPos+Vector3.new(0,9.25,0)
-   local cap=part(world,"GrassWallCap",Vector3.new(sectionLength,.5,2.4),capPos,Color3.fromRGB(73,224,80),Enum.Material.Grass,true) cap.CFrame=oriented(capPos,dir)
+-- Construção visual nova inspirada na referência: grama xadrez, cercas e terra.
+local function fence(parent,c,len,horiz)
+ local axis=horiz and Vector3.new(1,0,0) or Vector3.new(0,0,1)
+ for _,height in ipairs({1.1,2.4}) do
+  local size=horiz and Vector3.new(len,.35,.35) or Vector3.new(.35,.35,len)
+  part(parent,"FenceRail",size,c+Vector3.new(0,height-3.5,0),Color3.fromRGB(245,245,240),Enum.Material.SmoothPlastic,true)
+ end
+ local count=math.max(1,math.ceil(len/8))
+ for n=0,count do
+  local pos=c+axis*(-len/2+len*n/count)-Vector3.new(0,1.45,0)
+  part(parent,"FencePost",Vector3.new(.6,4.1,.6),pos,Color3.fromRGB(24,24,24),Enum.Material.SmoothPlastic,true)
+ end
+end
+local function edge(parent,x,z,side,gate)
+ local h=side=="north" or side=="south" local len=h and W or D
+ local c=side=="north" and Vector3.new(x,3.5,z-D/2) or side=="south" and Vector3.new(x,3.5,z+D/2) or side=="west" and Vector3.new(x-W/2,3.5,z) or Vector3.new(x+W/2,3.5,z)
+ if side~=gate then fence(parent,c,len,h) return end
+ local seg=(len-GATE)/2
+ for _,sign in ipairs({-1,1}) do
+  local off=sign*(GATE/2+seg/2)
+  fence(parent,c+(h and Vector3.new(off,0,0) or Vector3.new(0,0,off)),seg,h)
+ end
+end
+local function makeBase(i,c,out)
+ local x,z=c.X,c.Z local m=Instance.new("Model") m.Name="PlayerBase_"..i m:SetAttribute("BaseIndex",i) m.Parent=world
+ local floor=part(m,"GardenFloor",Vector3.new(W,1,D),Vector3.new(x,0,z),Color3.fromRGB(111,227,47),Enum.Material.SmoothPlastic,true) m.PrimaryPart=floor
+ local gate=out.Z>0 and "north" or "south"
+ for _,side in ipairs({"north","south","west","east"}) do edge(m,x,z,side,gate) end
+ local sign=part(m,"BaseSign",Vector3.new(11,1,1),Vector3.new(x,5.5,z-D/2+2),Color3.fromRGB(70,174,35),Enum.Material.SmoothPlastic,false)
+ local signText=label(sign,"BASE "..i.."  •  LIVRE",Color3.new(1,1,1),220)
+ local spawn=part(m,"BaseSpawn",Vector3.new(6,.35,6),Vector3.new(x,.8,z-8),Color3.fromRGB(110,223,52),Enum.Material.SmoothPlastic,false) spawn.Transparency=.25
+ local altar=part(m,"DeliveryAltar",Vector3.new(7,2,7),Vector3.new(x,1.5,z+11),Color3.fromRGB(235,231,211),Enum.Material.SmoothPlastic,true) label(altar,"GUARDAR MEMES • GERAM MOEDAS",Color3.new(1,1,1),235)
+ local dp=prompt(altar,"Entregar","Sua base",11,.35)
+ part(m,"TreadmillPlatform",Vector3.new(BW+2,1,BL+2),Vector3.new(x,1.35,z+3),Color3.fromRGB(55,55,55),Enum.Material.Metal,true)
+ local belt=part(m,"TreadmillBelt",Vector3.new(BW,.25,BL),Vector3.new(x,1.98,z+3),Color3.fromRGB(32,32,32),Enum.Material.Metal,true)
+ for n=-2,2 do part(m,"BeltStripe",Vector3.new(BW-1,.08,.2),Vector3.new(x,2.13,z+3+n*2.2),Color3.fromRGB(230,230,230),Enum.Material.SmoothPlastic,false) end
+ label(belt,"CORRA AQUI • GANHE VELOCIDADE PERMANENTE",Color3.new(1,1,1),260)
+ local console=part(m,"UpgradeConsole",Vector3.new(3,4,3),Vector3.new(x+12,2.5,z+4),Color3.fromRGB(59,194,40),Enum.Material.SmoothPlastic,true) label(console,"MELHORAR ESTEIRA",Color3.new(1,1,1),180)
+ local up=prompt(console,"Treinar / melhorar","Esteira",10,.45)
+ local baseConsole=part(m,"BaseUpgradeConsole",Vector3.new(3,4,3),Vector3.new(x-12,2.5,z+4),Color3.fromRGB(255,185,52),Enum.Material.SmoothPlastic,true) label(baseConsole,"MELHORAR BASE",Color3.new(1,1,1),180)
+ local baseUp=prompt(baseConsole,"Melhorar","Capacidade da base",10,.45)
+ return {index=i,model=m,center=c,spawn=spawn,belt=belt,console=console,baseConsole=baseConsole,altar=altar,dp=dp,up=up,baseUp=baseUp,sign=signText}
+end
+part(world,"IslandFoundation",Vector3.new(1600,10,1600),Vector3.new(0,-5.5,0),Color3.fromRGB(163,105,58),Enum.Material.SmoothPlastic,true)
+for gx=-8,7 do for gz=-8,7 do
+ local color=(gx+gz)%2==0 and Color3.fromRGB(92,220,35) or Color3.fromRGB(73,202,31)
+ part(world,"GrassSquare",Vector3.new(100,.08,100),Vector3.new(gx*100+50,-.46,gz*100+50),color,Enum.Material.SmoothPlastic,false)
+end end
+-- Paredes em trechos, com passagens laterais para não cercar áreas de coleta.
+for _,side in ipairs({-1,1}) do
+ for section=0,7 do
+  local z=-400+section*100
+  local clear=true
+  for zone=1,15 do
+   local ring=math.floor((zone-1)/5)+1 local slot=(zone-1)%5
+   local angle=math.rad(slot*72+(ring-1)*18) local radius=ring==1 and 195 or ring==2 and 330 or 465
+   local zx,zz=math.cos(angle)*radius,math.sin(angle)*radius
+   if math.abs(zx-side*130)<25 and math.abs(zz-z)<62 then clear=false break end
+  end
+  if clear then
+   for row=0,2 do
+    local color=(section+row)%2==0 and Color3.fromRGB(182,115,61) or Color3.fromRGB(157,96,50)
+    part(world,"DirtSquare",Vector3.new(3,9,84),Vector3.new(side*130,4.5+row*9,z),color,Enum.Material.SmoothPlastic,true)
+   end
+   part(world,"GrassWallTop",Vector3.new(4,1,84),Vector3.new(side*130,27.5,z),Color3.fromRGB(66,220,36),Enum.Material.SmoothPlastic,true)
   end
  end
 end
-local function fence(parent,c,len,horiz,color)
- local axis=horiz and Vector3.new(1,0,0) or Vector3.new(0,0,1)
- for _,height in ipairs({1.15,2.65}) do
-  local size=horiz and Vector3.new(len,.45,.45) or Vector3.new(.45,.45,len)
-  part(parent,"WhiteFenceRail",size,c+Vector3.new(0,height-3.5,0),Color3.fromRGB(239,242,238),Enum.Material.SmoothPlastic,true)
- end
- for _,sign in ipairs({-1,1}) do
-  local postPos=c+axis*(sign*(len/2-.5))-Vector3.new(0,1.25,0)
-  part(parent,"BlackFencePost",Vector3.new(.85,4.5,.85),postPos,Color3.fromRGB(28,31,35),Enum.Material.SmoothPlastic,true)
- end
+-- Oito terrenos em duas filas, com portões voltados para o corredor entre eles.
+for i=1,8 do
+ local row=i<=4 and -1 or 1 local column=(i-1)%4
+ local c=Vector3.new((column-1.5)*52,0,600+row*25)
+ plots[i]=makeBase(i,c,Vector3.new(0,0,row)) free[#free+1]=i
 end
-local function edge(parent,x,z,side,gate,pal)
- local h=side=="north" or side=="south" local len=h and W or D
- local c=side=="north" and Vector3.new(x,3.5,z-D/2) or side=="south" and Vector3.new(x,3.5,z+D/2) or side=="west" and Vector3.new(x-W/2,3.5,z) or Vector3.new(x+W/2,3.5,z)
- if side~=gate then fence(parent,c,len,h,pal.fence) return end
- local seg=(len-GATE)/2 for _,s in ipairs({-1,1}) do local off=s*(GATE/2+seg/2) fence(parent,c+(h and Vector3.new(off,0,0) or Vector3.new(0,0,off)),seg,h,pal.fence) end
-end
-local colors={
- {floor=Color3.fromRGB(67,220,75),trim=Color3.fromRGB(68,225,157),fence=Color3.fromRGB(28,105,75),leaf=Color3.fromRGB(78,210,120)},
- {floor=Color3.fromRGB(67,220,75),trim=Color3.fromRGB(255,191,74),fence=Color3.fromRGB(119,75,38),leaf=Color3.fromRGB(255,132,48)},
- {floor=Color3.fromRGB(67,220,75),trim=Color3.fromRGB(110,212,255),fence=Color3.fromRGB(42,74,126),leaf=Color3.fromRGB(131,235,255)},
- {floor=Color3.fromRGB(67,220,75),trim=Color3.fromRGB(220,111,255),fence=Color3.fromRGB(86,48,110),leaf=Color3.fromRGB(237,116,255)},
-}
-local function makeBase(i,c,out,pal)
- local x,z=c.X,c.Z local m=Instance.new("Model") m.Name="PlayerBase_"..i m:SetAttribute("BaseIndex",i) m.Parent=world
- local floor=part(m,"GardenFloor",Vector3.new(W,1,D),Vector3.new(x,0,z),pal.floor,Enum.Material.Grass,true) m.PrimaryPart=floor
- part(m,"Foundation",Vector3.new(W+2,.6,D+2),Vector3.new(x,-.45,z),pal.trim,Enum.Material.Slate,true)
- local gate=math.abs(out.X)>=math.abs(out.Z) and (out.X>0 and "west" or "east") or (out.Z>0 and "north" or "south")
- for _,s in ipairs({"north","south","west","east"}) do edge(m,x,z,s,gate,pal) end
- local sign=part(m,"BaseSign",Vector3.new(11,1,1),Vector3.new(x,5.5,z-D/2+2),pal.trim,Enum.Material.Neon,false)
- local signText=label(sign,"BASE "..i.."  •  LIVRE",Color3.new(1,1,1),220)
- local spawn=part(m,"BaseSpawn",Vector3.new(6,.35,6),Vector3.new(x,.8,z-8),pal.trim,Enum.Material.Neon,false) spawn.Transparency=.25
- local altar=part(m,"DeliveryAltar",Vector3.new(7,2,7),Vector3.new(x,1.5,z+11),pal.trim,Enum.Material.Neon,true) label(altar,"GUARDAR MEMES • GERAM MOEDAS",Color3.new(1,1,1),235)
- local dp=prompt(altar,"Entregar","Altar da sua base",11,.35)
- part(m,"TreadmillPlatform",Vector3.new(BW+2,1,BL+2),Vector3.new(x,1.35,z+3),pal.fence,Enum.Material.Metal,true)
- local belt=part(m,"TreadmillBelt",Vector3.new(BW,.25,BL),Vector3.new(x,1.98,z+3),Color3.fromRGB(32,38,48),Enum.Material.Metal,true)
- for n=-2,2 do part(m,"BeltGlow",Vector3.new(BW-1,.08,.2),Vector3.new(x,2.13,z+3+n*2.2),pal.trim,Enum.Material.Neon,false) end
- label(belt,"CORRA AQUI • GANHE VELOCIDADE PERMANENTE",Color3.new(1,1,1),260)
- local console=part(m,"UpgradeConsole",Vector3.new(3,4,3),Vector3.new(x+12,2.5,z+4),pal.trim,Enum.Material.Neon,true) label(console,"MELHORAR ESTEIRA",Color3.new(1,1,1),180)
- local up=prompt(console,"Treinar / melhorar","Esteira",10,.45)
- local baseConsole=part(m,"BaseUpgradeConsole",Vector3.new(3,4,3),Vector3.new(x-12,2.5,z+4),Color3.fromRGB(255,210,91),Enum.Material.Neon,true) label(baseConsole,"MELHORAR BASE",Color3.new(1,1,1),180)
- local baseUp=prompt(baseConsole,"Melhorar","Capacidade da base",10,.45)
- for n=1,4 do local bush=part(m,"GlowShrub",Vector3.new(3,2,3),Vector3.new(x+(n%2==0 and -14 or 14),1.2,z+(n<=2 and -11 or 13)),pal.leaf,Enum.Material.Grass,false,Enum.PartType.Ball) light(bush,pal.leaf,8) end
- return {index=i,model=m,center=c,spawn=spawn,belt=belt,console=console,baseConsole=baseConsole,altar=altar,dp=dp,up=up,baseUp=baseUp,sign=signText}
-end
-part(world,"MemeIsland",Vector3.new(1600,2,1600),Vector3.new(0,-1.5,0),Color3.fromRGB(57,190,68),Enum.Material.Grass,true)
-for gx=-4,3 do for gz=-4,3 do
- local tileColor=(gx+gz)%2==0 and Color3.fromRGB(70,221,76) or Color3.fromRGB(42,183,61)
- part(world,"NeonCheckerGrass",Vector3.new(200,.08,200),Vector3.new(gx*200+100,-.44,gz*200+100),tileColor,Enum.Material.SmoothPlastic,false)
-end end
-part(world,"CentralPlaza",Vector3.new(30,.7,30),Vector3.new(0,0,0),Color3.fromRGB(41,48,68),Enum.Material.Slate,true)
-part(world,"PlazaGlow",Vector3.new(22,.25,22),Vector3.new(0,.5,0),Color3.fromRGB(89,226,255),Enum.Material.Neon,false)
-local beacon=part(world,"MemeBeacon",Vector3.new(5,13,5),Vector3.new(0,7,0),Color3.fromRGB(244,103,255),Enum.Material.Neon,true) light(beacon,Color3.fromRGB(117,221,255),32) label(beacon,"ROUBE UM MEME  •  CORRA E ENTREGUE!",Color3.new(1,1,1),330)
-for _,a in ipairs({0,math.pi/2,math.pi,math.pi*1.5}) do path(Vector3.new(math.cos(a)*14,.45,math.sin(a)*14),Vector3.new(math.cos(a)*57,.45,math.sin(a)*57)) end
-for i,deg in ipairs({22.5,67.5,112.5,157.5,202.5,247.5,292.5,337.5}) do local a=math.rad(deg) local out=Vector3.new(math.cos(a),0,math.sin(a)) local c=out*R plots[i]=makeBase(i,c,out,colors[(i-1)%#colors+1]) free[#free+1]=i path(Vector3.new(0,.45,0),Vector3.new(c.X*.82,.45,c.Z*.82)) end
 local areaSeeds={
  {"PixelGrove","Bosque Pixel","Gosma Glitch",Color3.fromRGB(91,242,148),Color3.fromRGB(38,103,72)},
  {"SandyArcade","Dunas Arcade","Escorpiao de Bits",Color3.fromRGB(255,205,91),Color3.fromRGB(145,103,50)},
