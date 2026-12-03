@@ -2,6 +2,7 @@ local Players = game:GetService('Players')
 local ReplicatedStorage = game:GetService('ReplicatedStorage')
 local Workspace = game:GetService('Workspace')
 local TweenService = game:GetService('TweenService')
+local HttpService = game:GetService('HttpService')
 local player = Players.LocalPlayer
 if not player then return end
 local playerGui = player:WaitForChild('PlayerGui')
@@ -17,6 +18,9 @@ local COLORS = {
  disabled = Color3.fromRGB(85, 95, 89), warning = Color3.fromRGB(255, 197, 62),
 }
 local CAPACITY_BY_LEVEL = { [1] = 5, [2] = 7, [3] = 13 }
+-- Apenas apresentação; o servidor mantém preços e valida todas as compras.
+local BASE_UPGRADE_COST = { [1] = 150, [2] = 450 }
+local TREADMILL_COST_BASE, TREADMILL_COST_STEP, MAX_TREADMILL_LEVEL = 20, 25, 8
 local NEARBY_RADIUS = 50
 local function corner(parent, radius)
  local item = Instance.new('UICorner')
@@ -386,6 +390,7 @@ local inventoryConnections = {}
 local statsConnections = {}
 local itemConnections = {}
 local observedStats = {}
+local pendingRequests, pendingActions = {}, {}
 local nearbyByUserId = {}
 local nearbySignature
 local inventorySignature
@@ -409,6 +414,8 @@ end
 local function refreshBaseInfo()
  local level = safeNumber(player:GetAttribute('BaseLevel'))
  local capacity = safeNumber(player:GetAttribute('BaseCapacity'))
+ local coinObject = observedStats.Coins
+ local coins = coinObject and safeNumber(coinObject.Value) or nil
  if level == nil or capacity == nil then
   baseInfo.Text = 'Base: aguardando dados…'
  else
@@ -421,18 +428,25 @@ local function refreshBaseInfo()
   baseUpgrade.Text = 'Base no nível máximo (3)'
   setButtonEnabled(baseUpgrade, false)
  else
-  local nextLevel = math.floor(level) + 1
+  local safeLevel = math.floor(level)
+  local nextLevel = safeLevel + 1
   local nextCapacity = CAPACITY_BY_LEVEL[nextLevel]
-  baseUpgrade.Text = string.format('Solicitar base %d (%s vagas)', nextLevel, tostring(nextCapacity or '—'))
-  setButtonEnabled(baseUpgrade, true)
+  local cost = BASE_UPGRADE_COST[safeLevel]
+  baseUpgrade.Text = string.format('Base nível %d • %d moedas • %s vagas', nextLevel, cost or 0, tostring(nextCapacity or '—'))
+  setButtonEnabled(baseUpgrade, not pendingActions.UpgradeBase and coins ~= nil and cost ~= nil and coins >= cost)
  end
  local treadmillLevel = safeNumber(player:GetAttribute('TreadmillLevel'))
  if treadmillLevel == nil then
   treadmillUpgrade.Text = 'Esteira: aguardando dados'
   setButtonEnabled(treadmillUpgrade, false)
+ elseif treadmillLevel >= MAX_TREADMILL_LEVEL then
+  treadmillUpgrade.Text = 'Esteira no nível máximo (8)'
+  setButtonEnabled(treadmillUpgrade, false)
  else
-  treadmillUpgrade.Text = 'Solicitar melhoria da esteira (nível ' .. tostring(math.floor(treadmillLevel) + 1) .. ')'
-  setButtonEnabled(treadmillUpgrade, true)
+  local currentLevel = math.floor(treadmillLevel)
+  local cost = TREADMILL_COST_BASE + currentLevel * TREADMILL_COST_STEP
+  treadmillUpgrade.Text = string.format('Esteira nível %d • %d moedas', currentLevel + 1, cost)
+  setButtonEnabled(treadmillUpgrade, not pendingActions.UpgradeTreadmill and coins ~= nil and coins >= cost)
  end
 end
 local function refreshAttributes()
@@ -604,6 +618,7 @@ local function bindLeaderstats(folder)
  local function refreshCoins()
   local object = observedStats.Coins
   coinsValue.Text = '🪙 ' .. formatValue(object and object.Value)
+  refreshBaseInfo()
  end
  local function refreshSpeed()
   local object = observedStats.Speed
@@ -634,9 +649,31 @@ local function refreshLeaderstats()
  if folder ~= leaderstatsFolder then bindLeaderstats(folder) end
 end
 
+local remoteConnection
 local function bindRemote()
  local candidate = ReplicatedStorage:FindFirstChild('MemeGameAction')
- actionRemote = candidate and candidate:IsA('RemoteEvent') and candidate or nil
+ local nextRemote = candidate and candidate:IsA('RemoteEvent') and candidate or nil
+ if nextRemote ~= actionRemote then
+  if remoteConnection then remoteConnection:Disconnect(); remoteConnection = nil end
+  actionRemote = nextRemote
+  if actionRemote then
+   remoteConnection = actionRemote.OnClientEvent:Connect(function(messageType, action, requestId, success, message)
+    if messageType ~= 'ShopResult' or typeof(action) ~= 'string' or typeof(requestId) ~= 'string' then return end
+    if pendingRequests[requestId] ~= action then return end
+    pendingRequests[requestId] = nil
+    pendingActions[action] = nil
+    setStatus(typeof(message) == 'string' and message or (success and 'Compra concluída.' or 'Pedido recusado pelo servidor.'))
+    refreshBaseInfo()
+    refreshLeaderstats()
+    if action == 'Gift' and success then
+     selectedItemId = nil
+     inventorySignature = nil
+     renderInventory()
+    end
+    if action == 'Gift' then setButtonEnabled(giftButton, true) end
+   end)
+  end
+ end
  if not actionRemote and shop.Visible then setStatus('Aguardando remote do servidor…') end
 end
 local function requestAction(action, ...)
@@ -645,16 +682,29 @@ local function requestAction(action, ...)
   setStatus('Servidor ainda não disponível; pedido não enviado.')
   return false
  end
+ if pendingActions[action] then
+  setStatus('Este pedido ainda está sendo confirmado.')
+  return false
+ end
+ local requestId = HttpService:GenerateGUID(false)
  local arguments = table.pack(...)
+ arguments.n += 1
+ arguments[arguments.n] = requestId
+ pendingRequests[requestId] = action
+ pendingActions[action] = requestId
+ if action == 'Gift' then setButtonEnabled(giftButton, false) else refreshBaseInfo() end
  local ok, err = pcall(function()
   actionRemote:FireServer(action, table.unpack(arguments, 1, arguments.n))
  end)
  if not ok then
+  pendingRequests[requestId] = nil
+  pendingActions[action] = nil
+  if action == 'Gift' then setButtonEnabled(giftButton, true) else refreshBaseInfo() end
   setStatus('Não foi possível enviar o pedido. Tente novamente.')
   warn('[MemeGameUI] FireServer falhou:', err)
   return false
  end
- setStatus('Pedido enviado ao servidor. Aguardando confirmação…')
+ setStatus('Pedido enviado; aguardando confirmação do servidor…')
  return true
 end
 local shopScale
