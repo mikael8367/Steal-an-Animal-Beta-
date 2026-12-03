@@ -231,7 +231,7 @@ moderationRemote.OnServerEvent:Connect(function(admin, action, targetUserId, raw
 		moderationRemote:FireClient(admin, false, "Esse jogador não está mais no servidor.")
 		return
 	end
-	if target == admin or isAdmin(target) then
+	if target == admin or AntiExploit.IsProtectedAdmin(target) then
 		moderationRemote:FireClient(admin, false, "Você não pode punir esse administrador.")
 		return
 	end
