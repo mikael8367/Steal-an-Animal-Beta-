@@ -140,6 +140,28 @@ jobs:
           if client_missing:
               raise SystemExit("Painel cliente incompleto; faltando: " + ", ".join(client_missing))
 
+          anti_module = named_child(server, "ModuleScript", "AntiExploit")
+          if anti_module is None:
+              raise SystemExit("ModuleScript AntiExploit não foi incluído no servidor.")
+          anti_props = anti_module.find("./Properties")
+          anti_node = anti_props.find("./string[@name='Source']") if anti_props is not None else None
+          anti_source = anti_node.text if anti_node is not None and anti_node.text else ""
+          anti_required = ["BanHistoryStore", "UpdateAsync", "Players:BanAsync", "86400", "604800", "ApplyToUniverse", "IsAdmin", "ExcludeAltAccounts"]
+          anti_missing = [token for token in anti_required if token not in anti_source]
+          if anti_missing:
+              raise SystemExit("Módulo AntiExploit incompleto; faltando: " + ", ".join(anti_missing))
+
+          meme_game = named_child(server, "Script", "MemeGame")
+          if meme_game is None:
+              raise SystemExit("Script MemeGame não foi incluído no servidor.")
+          game_props = meme_game.find("./Properties")
+          game_node = game_props.find("./string[@name='Source']") if game_props is not None else None
+          game_source = game_node.text if game_node is not None and game_node.text else ""
+          game_required = ["AntiExploit.Flag", "horizontalSpeed", "impossibleTeleport", "lastPickupAt", "near(p,item,9)"]
+          game_missing = [token for token in game_required if token not in game_source]
+          if game_missing:
+              raise SystemExit("Proteção de gameplay incompleta; faltando: " + ", ".join(game_missing))
+
           for item in root.findall("./Item"):
               if item.attrib.get("class") == "Script":
                   props = item.find("./Properties")
@@ -147,7 +169,7 @@ jobs:
                   if name_node is not None and name_node.text in ("ServerScriptService", "Workspace"):
                       raise SystemExit("Foi encontrado Script solto na raiz com nome de serviço.")
 
-          print(f"Hierarquia Roblox validada; builder, cliente e listener ao vivo encontrados. Build: {size} bytes.")
+          print(f"Hierarquia Roblox validada; builder, cliente, módulo anti-exploit e proteção de gameplay encontrados. Build: {size} bytes.")
           PY
 
       - name: Guardar build validado
