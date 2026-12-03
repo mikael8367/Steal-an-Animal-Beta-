@@ -14,6 +14,10 @@ local ADMIN_USERNAMES = {
 local MAX_MESSAGE_LENGTH = 180
 local ANNOUNCEMENT_COOLDOWN = 10
 local lastAnnouncementAt = {}
+local lastRemoteCallAt = {}
+local lastUnauthorizedLogAt = {}
+local REMOTE_CALL_INTERVAL = 0.25
+local UNAUTHORIZED_LOG_INTERVAL = 30
 local updateInProgress = false
 local retryCounts = {}
 
@@ -56,8 +60,23 @@ end
 subscribeToAnnouncements()
 
 announcementRemote.OnServerEvent:Connect(function(player, rawMessage)
+	-- RemoteEvents podem ser chamados diretamente por clientes modificados.
+	-- A autorização é sempre verificada no servidor, nunca confiando na interface.
+	if not player or player.Parent ~= Players then return end
+
+	local now = os.clock()
+	local previousCall = lastRemoteCallAt[player]
+	if previousCall and now - previousCall < REMOTE_CALL_INTERVAL then
+		return
+	end
+	lastRemoteCallAt[player] = now
+
 	if not isAdmin(player) then
-		warn("[Admin] Tentativa não autorizada de " .. player.Name)
+		local previousLog = lastUnauthorizedLogAt[player]
+		if not previousLog or now - previousLog >= UNAUTHORIZED_LOG_INTERVAL then
+			lastUnauthorizedLogAt[player] = now
+			warn("[Admin] Tentativa não autorizada bloqueada: " .. player.Name .. " (UserId " .. tostring(player.UserId) .. ")")
+		end
 		return
 	end
 	if typeof(rawMessage) ~= "string" then return end
@@ -108,6 +127,8 @@ end)
 
 Players.PlayerRemoving:Connect(function(player)
 	lastAnnouncementAt[player] = nil
+	lastRemoteCallAt[player] = nil
+	lastUnauthorizedLogAt[player] = nil
 	retryCounts[player] = nil
 end)
 
