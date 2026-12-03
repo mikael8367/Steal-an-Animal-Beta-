@@ -162,7 +162,9 @@ if not moderationRemote then
 end
 
 local moderationLastCall = {}
+local moderationRequestLastAt = {}
 local MODERATION_COOLDOWN = 2
+local MODERATION_REQUEST_INTERVAL = 0.35
 local ALLOWED_BAN_DURATIONS = {
 	[3600] = true,
 	[86400] = true,
@@ -171,7 +173,19 @@ local ALLOWED_BAN_DURATIONS = {
 }
 
 moderationRemote.OnServerEvent:Connect(function(admin, action, targetUserId, rawReason, duration)
-	if not admin or admin.Parent ~= Players or not isAdmin(admin) then
+	if not admin or admin.Parent ~= Players then
+		return
+	end
+
+	-- Limite de entrada independente do cooldown da ação: protege contra spam de RemoteEvent.
+	local requestNow = os.clock()
+	local previousRequest = moderationRequestLastAt[admin]
+	if previousRequest and requestNow - previousRequest < MODERATION_REQUEST_INTERVAL then
+		return
+	end
+	moderationRequestLastAt[admin] = requestNow
+
+	if not isAdmin(admin) then
 		if admin and admin.Parent == Players then
 			registerUnauthorizedRemoteAttempt(admin)
 		end
@@ -279,6 +293,7 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	lastAnnouncementAt[player] = nil
 	moderationLastCall[player] = nil
+	moderationRequestLastAt[player] = nil
 	lastRemoteCallAt[player] = nil
 	lastUnauthorizedLogAt[player] = nil
 	unauthorizedAttempts[player] = nil
