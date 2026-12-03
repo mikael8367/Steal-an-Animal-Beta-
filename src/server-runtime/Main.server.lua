@@ -1,114 +1,184 @@
--- Mapa de teste temporário: base plana, plataforma central e spawn.
--- Este arquivo é mapeado como Script dentro de ServerScriptService.
-
+-- Servidor principal: mapa de teste, migração de versão e painel administrativo.
 local Players = game:GetService("Players")
 local MessagingService = game:GetService("MessagingService")
 local TeleportService = game:GetService("TeleportService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 
 local UPDATE_TOPIC = "roube-meme-live-update"
+local ANNOUNCEMENT_TOPIC = "roube-meme-global-announcement"
+local ADMIN_USERNAMES = {
+	["mais9999250"] = true,
+	["alerandrosilva1"] = true,
+}
+local MAX_MESSAGE_LENGTH = 180
+local ANNOUNCEMENT_COOLDOWN = 10
+local lastAnnouncementAt = {}
 local updateInProgress = false
 local retryCounts = {}
 
+local function isAdmin(player)
+	return player ~= nil and ADMIN_USERNAMES[string.lower(player.Name)] == true
+end
+
+local announcementRemote = ReplicatedStorage:FindFirstChild("AdminGlobalAnnouncement")
+if announcementRemote and not announcementRemote:IsA("RemoteEvent") then
+	error("[Admin] AdminGlobalAnnouncement existe, mas não é RemoteEvent.")
+end
+if not announcementRemote then
+	announcementRemote = Instance.new("RemoteEvent")
+	announcementRemote.Name = "AdminGlobalAnnouncement"
+	announcementRemote.Parent = ReplicatedStorage
+end
+
+local function displayAnnouncement(message, senderName)
+	announcementRemote:FireAllClients(message, senderName)
+end
+
+local function subscribeToAnnouncements()
+	local ok, result = pcall(function()
+		return MessagingService:SubscribeAsync(ANNOUNCEMENT_TOPIC, function(packet)
+			local data = packet.Data
+			if typeof(data) ~= "table" then return end
+			local message = data.message
+			local sender = data.sender
+			if typeof(message) ~= "string" or #message == 0 or #message > MAX_MESSAGE_LENGTH then return end
+			if typeof(sender) ~= "string" then sender = "Administração" end
+			displayAnnouncement(message, sender)
+		end)
+	end)
+	if ok then
+		print("[Admin] Recebimento de avisos globais conectado.")
+	else
+		warn("[Admin] Falha ao assinar avisos globais: " .. tostring(result))
+	end
+end
+subscribeToAnnouncements()
+
+announcementRemote.OnServerEvent:Connect(function(player, rawMessage)
+	if not isAdmin(player) then
+		warn("[Admin] Tentativa não autorizada de " .. player.Name)
+		return
+	end
+	if typeof(rawMessage) ~= "string" then return end
+	local message = string.gsub(rawMessage, "^%s*(.-)%s*$", "%1")
+	if #message == 0 or #message > MAX_MESSAGE_LENGTH then
+		announcementRemote:FireClient(player, nil, "ERRO", "A mensagem deve ter entre 1 e 180 caracteres.")
+		return
+	end
+
+	local now = os.clock()
+	if lastAnnouncementAt[player] and now - lastAnnouncementAt[player] < ANNOUNCEMENT_COOLDOWN then
+		announcementRemote:FireClient(player, nil, "ERRO", "Aguarde alguns segundos antes de enviar outro aviso.")
+		return
+	end
+	lastAnnouncementAt[player] = now
+
+	-- Toda mensagem enviada por jogador é filtrada antes de ser exibida publicamente.
+	local filterOk, filteredOrError = pcall(function()
+		local filterResult = TextService:FilterStringAsync(message, player.UserId)
+		return filterResult:GetNonChatStringForBroadcastAsync()
+	end)
+	if not filterOk then
+		warn("[Admin] Não foi possível filtrar o aviso: " .. tostring(filteredOrError))
+		announcementRemote:FireClient(player, nil, "ERRO", "Não foi possível validar a mensagem. Tente novamente.")
+		return
+	end
+
+	local filteredMessage = filteredOrError
+	if typeof(filteredMessage) ~= "string" or #filteredMessage == 0 then
+		announcementRemote:FireClient(player, nil, "ERRO", "A mensagem não passou pela validação.")
+		return
+	end
+
+	local payload = {
+		message = string.sub(filteredMessage, 1, MAX_MESSAGE_LENGTH),
+		sender = player.Name,
+	}
+	local publishOk, publishError = pcall(function()
+		MessagingService:PublishAsync(ANNOUNCEMENT_TOPIC, payload)
+	end)
+	if not publishOk then
+		warn("[Admin] Falha ao enviar aviso global: " .. tostring(publishError))
+		announcementRemote:FireClient(player, nil, "ERRO", "Falha ao enviar para os servidores. Verifique o MessagingService.")
+		return
+	end
+	announcementRemote:FireClient(player, nil, "SUCESSO", "Mensagem global enviada.")
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	lastAnnouncementAt[player] = nil
+	retryCounts[player] = nil
+end)
+
 local function teleportPlayers(playerList)
 	local validPlayers = {}
-
 	for _, player in ipairs(playerList) do
 		if player and player.Parent == Players then
 			table.insert(validPlayers, player)
 		end
 	end
-
-	if #validPlayers == 0 then
-		return
-	end
-
+	if #validPlayers == 0 then return end
 	local ok, err = pcall(function()
-		-- O Roblox procura outro servidor público para receber os jogadores.
-		-- Isso aplica a versão recém-publicada sem exigir que eles saiam manualmente.
 		TeleportService:TeleportAsync(game.PlaceId, validPlayers)
 	end)
-
 	if not ok then
-		warn("[Roube um Meme Remasterizado] Falha ao encaminhar jogadores para a versão nova: " .. tostring(err))
+		warn("[Roube um Meme Remasterizado] Falha ao encaminhar jogadores: " .. tostring(err))
 	end
 end
 
 local function beginLiveUpdate(version)
-	if updateInProgress then
-		return
-	end
-
+	if updateInProgress then return end
 	updateInProgress = true
-	print(("[Roube um Meme Remasterizado] Atualização %s recebida; encaminhando jogadores para servidores atualizados.")
-		:format(tostring(version)))
-
+	print(("[Roube um Meme Remasterizado] Atualização %s recebida; encaminhando jogadores."):format(tostring(version)))
 	task.delay(2, function()
 		teleportPlayers(Players:GetPlayers())
 	end)
 end
 
--- Se um jogador entrar no servidor antigo durante a migração, encaminha-o também.
 Players.PlayerAdded:Connect(function(player)
 	if updateInProgress then
 		task.defer(teleportPlayers, { player })
 	end
 end)
 
--- Uma falha temporária de teleporte não deve deixar o jogador preso no servidor antigo.
 TeleportService.TeleportInitFailed:Connect(function(player, result, errorMessage)
-	if not updateInProgress or not player or player.Parent ~= Players then
-		return
-	end
-
+	if not updateInProgress or not player or player.Parent ~= Players then return end
 	local attempts = retryCounts[player] or 0
 	if attempts >= 2 then
-		warn(("[Roube um Meme Remasterizado] Não foi possível migrar %s após tentativas: %s (%s)")
-			:format(player.Name, tostring(result), tostring(errorMessage)))
+		warn(("[Roube um Meme Remasterizado] Falha ao migrar %s: %s (%s)"):format(player.Name, tostring(result), tostring(errorMessage)))
 		return
 	end
-
 	retryCounts[player] = attempts + 1
 	task.delay(5, function()
-		if player.Parent == Players then
-			teleportPlayers({ player })
-		end
+		if player.Parent == Players then teleportPlayers({ player }) end
 	end)
 end)
 
-Players.PlayerRemoving:Connect(function(player)
-	retryCounts[player] = nil
-end)
-
--- O GitHub Actions publica uma mensagem Open Cloud após publicar o novo place.
 local subscribed, subscriptionOrError = pcall(function()
 	return MessagingService:SubscribeAsync(UPDATE_TOPIC, function(message)
 		local version = tostring(message.Data or "")
-		if not version:match("^%d+$") then
+		if version:match("^%d+$") then
+			beginLiveUpdate(version)
+		else
 			warn("[Roube um Meme Remasterizado] Mensagem de atualização inválida ignorada.")
-			return
 		end
-
-		beginLiveUpdate(version)
 	end)
 end)
-
 if subscribed then
 	print("[Roube um Meme Remasterizado] Listener de atualização ao vivo conectado.")
 else
-	warn("[Roube um Meme Remasterizado] Não foi possível assinar o tópico de atualização: " .. tostring(subscriptionOrError))
+	warn("[Roube um Meme Remasterizado] Não foi possível assinar atualizações: " .. tostring(subscriptionOrError))
 end
 
 local function getOrCreatePart(name, className)
 	local existing = workspace:FindFirstChild(name)
-
 	if existing then
 		if not existing:IsA(className) then
-			error(("[Roube um Meme Remasterizado] '%s' existe como %s; esperado %s.")
-				:format(name, existing.ClassName, className))
+			error(("[Roube um Meme Remasterizado] '%s' existe como %s; esperado %s."):format(name, existing.ClassName, className))
 		end
 		return existing
 	end
-
 	local instance = Instance.new(className)
 	instance.Name = name
 	instance.Parent = workspace
@@ -147,4 +217,4 @@ spawn.Color = Color3.fromRGB(70, 190, 110)
 spawn.Transparency = 0.15
 spawn.Duration = 0
 
-print("[Roube um Meme Remasterizado] TestBase, CentralTestPlatform e CentralTestSpawn criados.")
+print("[Roube um Meme Remasterizado] Mapa de teste criado; painel administrativo carregado.")
