@@ -31,9 +31,22 @@ local function part(parent,name,size,pos,color,mat,collide,shape)
  if shape then p.Shape=shape end p.Parent=parent return p
 end
 local function label(p,text,color,width)
- local g=Instance.new("BillboardGui") g.Name="WorldLabel" g.Adornee=p g.Size=UDim2.fromOffset(width or 200,44) g.StudsOffset=Vector3.new(0,3.2,0) g.AlwaysOnTop=true g.MaxDistance=120 g.Parent=p
- local t=Instance.new("TextLabel") t.Size=UDim2.fromScale(1,1) t.BackgroundColor3=Color3.fromRGB(19,25,39) t.BackgroundTransparency=.15 t.BorderSizePixel=0 t.Font=Enum.Font.GothamBold t.Text=text t.TextColor3=color t.TextScaled=true t.Parent=g
- local c=Instance.new("UICorner") c.CornerRadius=UDim.new(0,10) c.Parent=t return t
+ -- Etiquetas discretas: legiveis perto, sem ficar atravessando o mapa inteiro.
+ local g=Instance.new("BillboardGui")
+ g.Name="WorldLabel" g.Adornee=p
+ g.Size=UDim2.fromOffset(math.min(width or 170,160),28)
+ g.StudsOffset=Vector3.new(0,2.2,0)
+ g.AlwaysOnTop=false g.MaxDistance=34 g.LightInfluence=0 g.Parent=p
+ local t=Instance.new("TextLabel")
+ t.Size=UDim2.fromScale(1,1)
+ t.BackgroundColor3=Color3.fromRGB(35,52,31) t.BackgroundTransparency=.42
+ t.BorderSizePixel=0 t.Font=Enum.Font.GothamSemibold
+ t.Text=text t.TextColor3=color t.TextScaled=false t.TextSize=13 t.TextWrapped=true
+ t.TextTruncate=Enum.TextTruncate.AtEnd
+ t.TextStrokeColor3=Color3.fromRGB(17,23,16) t.TextStrokeTransparency=.65
+ t.Parent=g
+ local c=Instance.new("UICorner") c.CornerRadius=UDim.new(0,8) c.Parent=t
+ return t
 end
 local function prompt(p,action,object,dist,hold)
  local q=Instance.new("ProximityPrompt") q.ActionText=action q.ObjectText=object q.MaxActivationDistance=dist or 10 q.HoldDuration=hold or .25 q.RequiresLineOfSight=false q.Parent=p return q
@@ -121,27 +134,35 @@ local function makeBase(i,c,out)
  return {index=i,model=m,center=c,spawn=spawn,belt=belt,console=console,baseConsole=baseConsole,altar=altar,dp=dp,up=up,baseUp=baseUp,sign=signText}
 end
 part(world,"IslandFoundation",Vector3.new(1600,10,1600),Vector3.new(0,-5.5,0),Color3.fromRGB(163,105,58),Enum.Material.SmoothPlastic,true)
-for gx=-8,7 do for gz=-8,7 do
+for gx=-10,9 do for gz=-10,9 do
  local color=(gx+gz)%2==0 and Color3.fromRGB(92,220,35) or Color3.fromRGB(73,202,31)
- part(world,"GrassSquare",Vector3.new(100,.08,100),Vector3.new(gx*100+50,-.46,gz*100+50),color,Enum.Material.SmoothPlastic,false)
+ part(world,"GrassSquare",Vector3.new(80,.08,80),Vector3.new(gx*80+40,-.46,gz*80+40),color,Enum.Material.SmoothPlastic,false)
 end end
--- Paredes em trechos, com passagens laterais para não cercar áreas de coleta.
+
+-- Paredes quadriculadas: segmentos inteiros são omitidos ao redor de cada área;
+-- a folga cobre a largura da parede mais o raio do campo, mantendo as rotas abertas.
 for _,side in ipairs({-1,1}) do
- for section=0,7 do
+ -- Estende as paredes ate depois das bases (z 575 e 625), sem bloquear os portoes.
+ for section=0,11 do
   local z=-400+section*100
   local clear=true
   for zone=1,15 do
    local ring=math.floor((zone-1)/5)+1 local slot=(zone-1)%5
    local angle=math.rad(slot*72+(ring-1)*18) local radius=ring==1 and 195 or ring==2 and 330 or 465
    local zx,zz=math.cos(angle)*radius,math.sin(angle)*radius
-   if math.abs(zx-side*130)<25 and math.abs(zz-z)<62 then clear=false break end
+   -- Campo: 38x38; parede: 3x100. Margens 22x70 garantem folga em ambos os eixos.
+   if math.abs(zx-side*130)<22 and math.abs(zz-z)<70 then clear=false break end
   end
   if clear then
-   for row=0,2 do
-    local color=(section+row)%2==0 and Color3.fromRGB(182,115,61) or Color3.fromRGB(157,96,50)
-    part(world,"DirtSquare",Vector3.new(3,9,98),Vector3.new(side*130,4.5+row*9,z),color,Enum.Material.SmoothPlastic,true)
+   for brick=0,4 do
+    local brickZ=z-40+brick*20
+    for row=0,2 do
+     local color=(section+brick+row)%2==0 and Color3.fromRGB(182,115,61) or Color3.fromRGB(157,96,50)
+     part(world,"DirtSquare",Vector3.new(3,9,20),Vector3.new(side*130,4.5+row*9,brickZ),color,Enum.Material.SmoothPlastic,true)
+    end
+    local topColor=brick%2==0 and Color3.fromRGB(66,220,36) or Color3.fromRGB(78,210,42)
+    part(world,"GrassWallTop",Vector3.new(4,1,20),Vector3.new(side*130,27.5,brickZ),topColor,Enum.Material.SmoothPlastic,true)
    end
-   part(world,"GrassWallTop",Vector3.new(4,1,98),Vector3.new(side*130,27.5,z),Color3.fromRGB(66,220,36),Enum.Material.SmoothPlastic,true)
   end
  end
 end
