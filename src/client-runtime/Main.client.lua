@@ -5,6 +5,7 @@ local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("AdminGlobalAnnouncement")
+local moderationRemote = ReplicatedStorage:WaitForChild("AdminModeration")
 local ADMIN_USERNAMES = {
 	["mais9999250"] = true,
 	["alerandrosilva1"] = true,
@@ -117,7 +118,8 @@ if isAdmin then
 	panel.Name = "AdminPanel"
 	panel.AnchorPoint = Vector2.new(1, 0)
 	panel.Position = UDim2.new(1, -14, 0, 62)
-	panel.Size = UDim2.new(0, 300, 0, 210)
+	panel.Size = UDim2.new(0, 310, 0, 470)
+	panel.ClipsDescendants = true
 	panel.BackgroundColor3 = Color3.fromRGB(25, 27, 38)
 	panel.Visible = false
 	panel.Parent = gui
@@ -197,6 +199,186 @@ if isAdmin then
 	statusLabel.TextSize = 10
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 	statusLabel.Parent = panel
+
+
+	-- Ferramentas de moderação: a interface só envia pedidos; o servidor decide e executa.
+	local moderationTitle = Instance.new("TextLabel")
+	moderationTitle.BackgroundTransparency = 1
+	moderationTitle.Position = UDim2.new(0, 14, 0, 218)
+	moderationTitle.Size = UDim2.new(1, -28, 0, 24)
+	moderationTitle.Font = Enum.Font.GothamBold
+	moderationTitle.Text = "MODERAÇÃO DE JOGADORES"
+	moderationTitle.TextColor3 = Color3.fromRGB(255, 215, 100)
+	moderationTitle.TextSize = 13
+	moderationTitle.TextXAlignment = Enum.TextXAlignment.Left
+	moderationTitle.Parent = panel
+
+	local selectedTarget = nil
+	local targetButton = Instance.new("TextButton")
+	targetButton.Name = "ModerationTarget"
+	targetButton.Position = UDim2.new(0, 14, 0, 246)
+	targetButton.Size = UDim2.new(1, -28, 0, 34)
+	targetButton.BackgroundColor3 = Color3.fromRGB(39, 42, 56)
+	targetButton.Text = "SELECIONAR JOGADOR"
+	targetButton.TextColor3 = Color3.new(1, 1, 1)
+	targetButton.Font = Enum.Font.GothamBold
+	targetButton.TextSize = 12
+	targetButton.Parent = panel
+	addCorner(targetButton, 8)
+
+	local reasonBox = Instance.new("TextBox")
+	reasonBox.Name = "ModerationReason"
+	reasonBox.Position = UDim2.new(0, 14, 0, 288)
+	reasonBox.Size = UDim2.new(1, -28, 0, 38)
+	reasonBox.BackgroundColor3 = Color3.fromRGB(39, 42, 56)
+	reasonBox.PlaceholderText = "Motivo da punição"
+	reasonBox.PlaceholderColor3 = Color3.fromRGB(155, 160, 176)
+	reasonBox.Text = ""
+	reasonBox.ClearTextOnFocus = false
+	reasonBox.Font = Enum.Font.Gotham
+	reasonBox.TextColor3 = Color3.new(1, 1, 1)
+	reasonBox.TextSize = 13
+	reasonBox.Parent = panel
+	addCorner(reasonBox, 8)
+
+	local durationSeconds = 86400
+	local durationButton = Instance.new("TextButton")
+	durationButton.Name = "BanDuration"
+	durationButton.Position = UDim2.new(0, 14, 0, 334)
+	durationButton.Size = UDim2.new(1, -28, 0, 30)
+	durationButton.BackgroundColor3 = Color3.fromRGB(55, 58, 72)
+	durationButton.Text = "DURAÇÃO DO BAN: 1 DIA"
+	durationButton.TextColor3 = Color3.new(1, 1, 1)
+	durationButton.Font = Enum.Font.GothamBold
+	durationButton.TextSize = 11
+	durationButton.Parent = panel
+	addCorner(durationButton, 8)
+
+	local durationOptions = {
+		{ value = 3600, label = "1 HORA" },
+		{ value = 86400, label = "1 DIA" },
+		{ value = 604800, label = "7 DIAS" },
+		{ value = -1, label = "PERMANENTE" },
+	}
+	local durationIndex = 2
+	durationButton.Activated:Connect(function()
+		durationIndex = durationIndex % #durationOptions + 1
+		local option = durationOptions[durationIndex]
+		durationSeconds = option.value
+		durationButton.Text = "DURAÇÃO DO BAN: " .. option.label
+	end)
+
+	local actionRow = Instance.new("Frame")
+	actionRow.BackgroundTransparency = 1
+	actionRow.Position = UDim2.new(0, 14, 0, 372)
+	actionRow.Size = UDim2.new(1, -28, 0, 36)
+	actionRow.Parent = panel
+
+	local kickButton = Instance.new("TextButton")
+	kickButton.Name = "KickPlayer"
+	kickButton.Size = UDim2.new(0.48, 0, 1, 0)
+	kickButton.BackgroundColor3 = Color3.fromRGB(190, 112, 48)
+	kickButton.Text = "EXPULSAR"
+	kickButton.TextColor3 = Color3.new(1, 1, 1)
+	kickButton.Font = Enum.Font.GothamBold
+	kickButton.TextSize = 12
+	kickButton.Parent = actionRow
+	addCorner(kickButton, 8)
+
+	local banButton = Instance.new("TextButton")
+	banButton.Name = "BanPlayer"
+	banButton.AnchorPoint = Vector2.new(1, 0)
+	banButton.Position = UDim2.new(1, 0, 0, 0)
+	banButton.Size = UDim2.new(0.48, 0, 1, 0)
+	banButton.BackgroundColor3 = Color3.fromRGB(170, 55, 65)
+	banButton.Text = "BANIR"
+	banButton.TextColor3 = Color3.new(1, 1, 1)
+	banButton.Font = Enum.Font.GothamBold
+	banButton.TextSize = 12
+	banButton.Parent = actionRow
+	addCorner(banButton, 8)
+
+	local function availableTargets()
+		local list = {}
+		for _, candidate in ipairs(Players:GetPlayers()) do
+			if candidate ~= player and not ADMIN_USERNAMES[string.lower(candidate.Name)] then
+				table.insert(list, candidate)
+			end
+		end
+		table.sort(list, function(a, b) return string.lower(a.Name) < string.lower(b.Name) end)
+		return list
+	end
+
+	local function refreshTargetSelection()
+		local list = availableTargets()
+		if #list == 0 then
+			selectedTarget = nil
+			targetButton.Text = "NENHUM JOGADOR DISPONÍVEL"
+			return
+		end
+		local stillPresent = false
+		for _, candidate in ipairs(list) do
+			if selectedTarget and candidate.UserId == selectedTarget.UserId then
+				stillPresent = true
+				break
+			end
+		end
+		if not stillPresent then selectedTarget = list[1] end
+		targetButton.Text = "JOGADOR: " .. selectedTarget.Name .. "  •  TOQUE PARA TROCAR"
+	end
+
+	targetButton.Activated:Connect(function()
+		local list = availableTargets()
+		if #list == 0 then
+			refreshTargetSelection()
+			return
+		end
+		local currentIndex = 0
+		for index, candidate in ipairs(list) do
+			if selectedTarget and candidate.UserId == selectedTarget.UserId then currentIndex = index break end
+		end
+		selectedTarget = list[currentIndex % #list + 1]
+		refreshTargetSelection()
+	end)
+
+	local moderationBusy = false
+	local function sendModeration(action)
+		if moderationBusy then return end
+		refreshTargetSelection()
+		if not selectedTarget then
+			statusLabel.Text = "Não há jogador para selecionar."
+			statusLabel.TextColor3 = Color3.fromRGB(255, 120, 120)
+			return
+		end
+		moderationBusy = true
+		kickButton.Active = false
+		banButton.Active = false
+		statusLabel.Text = action == "kick" and "Enviando expulsão..." or "Aplicando banimento..."
+		moderationRemote:FireServer(action, selectedTarget.UserId, reasonBox.Text, durationSeconds)
+		task.delay(2.5, function()
+			moderationBusy = false
+			kickButton.Active = true
+			banButton.Active = true
+		end)
+	end
+	kickButton.Activated:Connect(function() sendModeration("kick") end)
+	banButton.Activated:Connect(function() sendModeration("ban") end)
+
+	Players.PlayerAdded:Connect(refreshTargetSelection)
+	Players.PlayerRemoving:Connect(function(leaving)
+		if selectedTarget and selectedTarget.UserId == leaving.UserId then
+			selectedTarget = nil
+		end
+		refreshTargetSelection()
+	end)
+	refreshTargetSelection()
+
+	moderationRemote.OnClientEvent:Connect(function(success, message)
+		if typeof(message) == "string" then
+			statusLabel.Text = message
+			statusLabel.TextColor3 = success and Color3.fromRGB(100, 230, 140) or Color3.fromRGB(255, 120, 120)
+		end
+	end)
 
 	local busy = false
 	local function sendGlobal()
