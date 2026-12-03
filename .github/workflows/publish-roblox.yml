@@ -1,0 +1,145 @@
+name: Publicar no Roblox
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_publish:
+        description: "Confirma que deseja publicar a versão atual da branch main no Roblox?"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roblox-place-publish
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Validar, compilar e publicar
+    if: ${{ inputs.confirm_publish == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar Rojo
+        uses: rojo-rbx/setup-rojo@v1
+        with:
+          version: "7.5.1"
+
+      - name: Verificar configuração Rojo
+        run: |
+          python -m json.tool default.project.json > /dev/null
+          test -d src/server
+          test -d src/client
+          test -d src/shared
+
+      - name: Gerar arquivo do jogo
+        run: |
+          mkdir -p build
+          rojo build default.project.json --output build/game.rbxlx
+          test -s build/game.rbxlx
+
+      - name: Validar XML e tamanho do arquivo
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          path = "build/game.rbxlx"
+          size = os.path.getsize(path)
+          limit = 10 * 1024 * 1024
+
+          if size > limit:
+              raise SystemExit(f"Arquivo excede 10 MiB: {size} bytes")
+
+          root = ET.parse(path).getroot()
+          if root.tag != "roblox":
+              raise SystemExit(f"Raiz XML inesperada: {root.tag}")
+
+          print(f"XML válido: {size} bytes")
+          PY
+
+      - name: Verificar configurações de publicação
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          test -n "$ROBLOX_API_KEY" || { echo "::error::Secret ROBLOX_API_KEY não configurado."; exit 1; }
+          [[ "$ROBLOX_UNIVERSE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_UNIVERSE_ID ausente ou inválido."; exit 1; }
+          [[ "$ROBLOX_PLACE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_PLACE_ID ausente ou inválido."; exit 1; }
+
+      - name: Publicar lugar no Roblox Open Cloud
+        id: publish
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          http_code="$(curl --silent --show-error \
+            --output "$response_file" \
+            --write-out "%{http_code}" \
+            --request POST \
+            "https://apis.roblox.com/universes/v1/$ROBLOX_UNIVERSE_ID/places/$ROBLOX_PLACE_ID/versions?versionType=Published" \
+            --header "x-api-key: $ROBLOX_API_KEY" \
+            --header "Content-Type: application/xml" \
+            --header "Accept: application/json" \
+            --data-binary "@build/game.rbxlx")"
+
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::Roblox recusou a publicação (HTTP $http_code)."
+            cat "$response_file"
+            exit 1
+          fi
+
+          version="$(python - "$response_file" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              data = json.load(f)
+          version = data.get("versionNumber")
+          if version is None:
+              raise SystemExit("A resposta não contém versionNumber.")
+          print(version)
+          PY
+          )"
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Publicação aceita pelo Roblox. Versão: $version"
+
+      - name: Resumo da publicação
+        if: success()
+        run: |
+          {
+            echo "## Publicação Roblox concluída"
+            echo ""
+            echo "- Versão publicada: ${{ steps.publish.outputs.version }}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Arquivo: build/game.rbxlx"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resumo em caso de falha
+        if: failure()
+        run: |
+          {
+            echo "## Falha na publicação"
+            echo ""
+            echo "Confira os logs. Verifique os IDs, o escopo universe-places:write da chave Open Cloud e se o Place ID pertence ao Universe ID configurado."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  skipped:
+    name: Publicação não confirmada
+    if: ${{ inputs.confirm_publish != 'yes' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Publicação cancelada. Execute novamente e selecione yes para confirmar."
