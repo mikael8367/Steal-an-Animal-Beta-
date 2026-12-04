@@ -156,7 +156,7 @@ jobs:
           game_props = meme_game.find("./Properties")
           game_node = game_props.find("./string[@name='Source']") if game_props is not None else None
           game_source = game_node.text if game_node is not None and game_node.text else ""
-          game_required = ["AntiExploit.Flag", "horizontalSpeed", "horizontalDistance", "teleportDistanceLimit", "impossibleTeleport", "impossibleFlight", "airborneSince", "airStartY", "upwardTime", "hoverTime", "FloorMaterial", "MapaReferenciaVisual", "GrassCheckerTile", "WhitePen", "YellowPen"]
+          game_required = ["AntiExploit.Flag", "horizontalSpeed", "horizontalDistance", "teleportDistanceLimit", "impossibleTeleport", "impossibleFlight", "airborneSince", "airStartY", "upwardTime", "hoverTime", "FloorMaterial", "MapaReferenciaVisual", "GrassCheckerTile", "CORRIDOR_WIDTH", "CORRIDOR_LENGTH", "CorridorFoundation"]
           game_missing = [token for token in game_required if token not in game_source]
           if game_missing:
               raise SystemExit("Proteção de gameplay incompleta; faltando: " + ", ".join(game_missing))
