@@ -73,12 +73,15 @@ edge(Vector3.new(shoulder,1,8),Vector3.new(-WIDTH/2+shoulder/2,y,DEPTH/2))
 edge(Vector3.new(shoulder,1,8),Vector3.new(WIDTH/2-shoulder/2,y,DEPTH/2))
 edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(-CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
 edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
--- Seis bases, cada uma com tres vagas em cada lado e um corredor central.
+-- Seis bases com dono, cercado e duas fileiras de tres vagas.
 -- Os animais serao produzidos depois. Para a futura integracao, o jogador
 -- equipa uma Tool provida pelo servidor com atributo AnimalId; o modelo
 -- correspondente deve existir em ServerStorage/ModelosAnimais.
 local ServerStorage = game:GetService("ServerStorage")
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local bases = {}
+local playerBases = {}
 local function animalMessage(player, message)
     local gui = player:FindFirstChildOfClass("PlayerGui")
     if not gui then return end
@@ -108,9 +111,14 @@ local function setupAnimalSlot(slot, baseNumber, slotNumber)
     prompt.MaxActivationDistance = 12
     prompt.RequiresLineOfSight = false
     prompt.Parent = slot
-    local occupied = false
+    local slotState = { occupied = false, prompt = prompt, model = nil }
+    table.insert(bases[baseNumber].slots, slotState)
     prompt.Triggered:Connect(function(player)
-        if occupied then return end
+        if bases[baseNumber].owner ~= player then
+            animalMessage(player, "Esta vaga pertence ao dono da base.")
+            return
+        end
+        if slotState.occupied then return end
         local character = player.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -127,7 +135,7 @@ local function setupAnimalSlot(slot, baseNumber, slotNumber)
             animalMessage(player, "Este animal ainda nao esta disponivel.")
             return
         end
-        occupied = true
+        slotState.occupied = true
         local model
         local ok, err = pcall(function()
             model = template:Clone()
@@ -145,7 +153,7 @@ local function setupAnimalSlot(slot, baseNumber, slotNumber)
             end
             assert(hasPart, "Modelo nao tem partes")
             local box, size = model:GetBoundingBox()
-            assert(size.X <= 28 and size.Z <= 28 and size.Y <= 25, "Modelo maior que a vaga")
+            assert(size.X <= 22 and size.Z <= 22 and size.Y <= 25, "Modelo maior que a vaga")
             model.Name = "AnimalNaBase"
             model:SetAttribute("DonoUserId", player.UserId)
             model:SetAttribute("AnimalId", animalId)
@@ -154,11 +162,12 @@ local function setupAnimalSlot(slot, baseNumber, slotNumber)
         end)
         if not ok then
             if model then model:Destroy() end
-            occupied = false
+            slotState.occupied = false
             warn("[VagaAnimal] Nao foi possivel colocar o animal: " .. tostring(err))
             animalMessage(player, "Nao foi possivel colocar esse animal.")
             return
         end
+        slotState.model = model
         prompt.Enabled = false
         tool:Destroy()
         animalMessage(player, "Animal colocado na vaga!")
@@ -172,59 +181,125 @@ local slotColor = Color3.fromRGB(235, 220, 172)
 local borderColor = Color3.fromRGB(119, 88, 52)
 local function makeAnimalBase(number, x, z)
     local base = makePart("BaseAnimal" .. number, Vector3.new(BASE_WIDTH, 0.45, BASE_LENGTH), Vector3.new(x, 0.34, z), baseColor, Enum.Material.WoodPlanks, true)
-    -- Tres vagas de cada lado, com uma passagem central livre.
-    for sideIndex, side in ipairs({-1, 1}) do
-        for rowIndex = 1, 3 do
-            local slotNumber = (sideIndex - 1) * 3 + rowIndex
-            local slot = makePart("VagaAnimalBase" .. number .. "_" .. slotNumber, Vector3.new(28, 0.08, 28), Vector3.new(x + side * 23, 0.605, z + (rowIndex - 2) * 32), slotColor, Enum.Material.SmoothPlastic, false)
+    local state = { part = base, slots = {}, owner = nil }
+    bases[number] = state
+    -- Duas fileiras: tres vagas lado a lado na parte de cima e tres embaixo.
+    for rowIndex = 1, 2 do
+        for columnIndex = 1, 3 do
+            local slotNumber = (rowIndex - 1) * 3 + columnIndex
+            local slot = makePart("VagaAnimalBase" .. number .. "_" .. slotNumber, Vector3.new(22, 0.08, 22), Vector3.new(x + (columnIndex - 2) * 24, 0.605, z + (rowIndex == 1 and -27 or 27)), slotColor, Enum.Material.SmoothPlastic, false)
             setupAnimalSlot(slot, number, slotNumber)
         end
     end
-    makePart("BordaBaseAnimal", Vector3.new(BASE_WIDTH, 0.08, 2), Vector3.new(x, 0.605, z - BASE_LENGTH / 2 + 1), borderColor, Enum.Material.WoodPlanks, false)
-    makePart("BordaBaseAnimal", Vector3.new(2, 0.08, BASE_LENGTH), Vector3.new(x - BASE_WIDTH / 2 + 1, 0.605, z), borderColor, Enum.Material.WoodPlanks, false)
-    makePart("BordaBaseAnimal", Vector3.new(2, 0.08, BASE_LENGTH), Vector3.new(x + BASE_WIDTH / 2 - 1, 0.605, z), borderColor, Enum.Material.WoodPlanks, false)
+    -- Cercado fisico com abertura de 20 studs voltada para as esteiras.
+    local inside = x < 0 and 1 or -1
+    local fenceHeight, fenceThickness = 4, 1.5
+    local fenceY = 0.565 + fenceHeight / 2
+    local function fence(size, position)
+        return makePart("CercadoBaseAnimal", size, position, borderColor, Enum.Material.WoodPlanks, true)
+    end
+    for _, side in ipairs({-1, 1}) do
+        fence(Vector3.new(BASE_WIDTH, fenceHeight, fenceThickness), Vector3.new(x, fenceY, z + side * BASE_LENGTH / 2))
+    end
+    fence(Vector3.new(fenceThickness, fenceHeight, BASE_LENGTH), Vector3.new(x - inside * BASE_WIDTH / 2, fenceY, z))
+    local segmentLength = (BASE_LENGTH - 20) / 2
+    for _, side in ipairs({-1, 1}) do
+        fence(Vector3.new(fenceThickness, fenceHeight, segmentLength), Vector3.new(x + inside * BASE_WIDTH / 2, fenceY, z + side * (10 + segmentLength / 2)))
+    end
     local sign = Instance.new("BillboardGui")
     sign.Name = "IdentificacaoBase"
     sign.Adornee = base
-    sign.Size = UDim2.fromOffset(160, 40)
-    sign.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+    sign.Size = UDim2.fromOffset(220, 54)
+    sign.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
     sign.AlwaysOnTop = false
     sign.MaxDistance = 180
+    sign.Enabled = false
     sign.Parent = base
+    local portrait = Instance.new("ImageLabel")
+    portrait.Name = "FotoJogador"
+    portrait.Size = UDim2.fromOffset(50, 50)
+    portrait.BackgroundTransparency = 1
+    portrait.Parent = sign
     local label = Instance.new("TextLabel")
-    label.Size = UDim2.fromScale(1, 1)
+    label.Name = "NomeJogador"
+    label.Position = UDim2.fromOffset(56, 0)
+    label.Size = UDim2.new(1, -56, 1, 0)
     label.BackgroundTransparency = 1
-    label.Text = "BASE " .. number
     label.Font = Enum.Font.GothamBold
+    label.Text = ""
     label.TextScaled = true
     label.TextColor3 = Color3.fromRGB(255, 255, 255)
     label.TextStrokeTransparency = 0.2
     label.Parent = sign
+    state.sign, state.label, state.portrait = sign, label, portrait
 end
 for row, z in ipairs(BASE_POSITIONS_Z) do
     makeAnimalBase(row, -BASE_SIDE_OFFSET, z)
     makeAnimalBase(row + 3, BASE_SIDE_OFFSET, z)
 end
 
--- Duas esteiras entre o fundo e perto da entrada do corredor.
--- As superficies ancoradas transferem velocidade por atrito aos objetos sobre elas.
-local BELT_WIDTH, BELT_LENGTH, BELT_SPEED = 22, 440, 10
+-- Uma base livre por jogador; excedentes aguardam ate uma base ficar livre.
+local function assignBase(player)
+    if playerBases[player] or player.Parent ~= Players then return end
+    for number = 1, 6 do
+        local state = bases[number]
+        if not state.owner then
+            state.owner = player
+            playerBases[player] = state
+            state.part:SetAttribute("DonoUserId", player.UserId)
+            state.label.Text = "@" .. player.Name
+            state.portrait.Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150"
+            state.sign.Enabled = true
+            return
+        end
+    end
+end
+Players.PlayerAdded:Connect(assignBase)
+Players.PlayerRemoving:Connect(function(player)
+    local state = playerBases[player]
+    if state then
+        state.owner = nil
+        playerBases[player] = nil
+        state.sign.Enabled = false
+        state.label.Text = ""
+        state.portrait.Image = ""
+        state.part:SetAttribute("DonoUserId", nil)
+        -- Ainda nao ha persistencia de pets; limpa os modelos temporarios.
+        for _, slotState in ipairs(state.slots) do
+            if slotState.model then slotState.model:Destroy() end
+            slotState.model = nil
+            slotState.occupied = false
+            slotState.prompt.Enabled = true
+        end
+        for _, waiting in ipairs(Players:GetPlayers()) do
+            if waiting ~= player then assignBase(waiting) end
+        end
+    end
+end)
+for _, player in ipairs(Players:GetPlayers()) do assignBase(player) end
+
+-- Duas esteiras mais compactas entre o fundo e a entrada do corredor.
+-- A superficie ancorada transporta por atrito; as setas sao animadas no cliente.
+local BELT_WIDTH, BELT_LENGTH, BELT_SPEED = 12, 380, 18
 local BELT_OFFSET = 14
 local beltColor = Color3.fromRGB(53, 61, 68)
 local arrowColor = Color3.fromRGB(250, 215, 75)
-local function arrowStroke(x1, z1, x2, z2)
+local function arrowStroke(x1, z1, x2, z2, direction)
     local dx, dz = x2 - x1, z2 - z1
     local length = math.sqrt(dx * dx + dz * dz)
-    local stroke = makePart("SetaEsteira", Vector3.new(1.5, 0.08, length), Vector3.new((x1 + x2) / 2, 0.84, (z1 + z2) / 2), arrowColor, Enum.Material.SmoothPlastic, false)
+    local stroke = makePart("SetaEsteira", Vector3.new(1.2, 0.08, length), Vector3.new((x1 + x2) / 2, 0.84, (z1 + z2) / 2), arrowColor, Enum.Material.SmoothPlastic, false)
     stroke.CFrame = CFrame.new((x1 + x2) / 2, 0.84, (z1 + z2) / 2) * CFrame.Angles(0, math.atan2(dx, dz), 0)
+    stroke:SetAttribute("VelocidadeEsteira", BELT_SPEED)
+    stroke:SetAttribute("DirecaoEsteira", direction)
 end
 local function makeBelt(name, x, direction)
     local belt = makePart(name, Vector3.new(BELT_WIDTH, 0.6, BELT_LENGTH), Vector3.new(x, 0.47, 0), beltColor, Enum.Material.Metal, true)
     belt.CustomPhysicalProperties = PhysicalProperties.new(0.7, 1, 0, 100, 1)
     belt.AssemblyLinearVelocity = Vector3.new(0, 0, direction * BELT_SPEED)
-    for z = -200, 200, 40 do
-        arrowStroke(x - 6, z - direction * 4, x, z + direction * 4)
-        arrowStroke(x + 6, z - direction * 4, x, z + direction * 4)
+    for z = -160, 120, 40 do
+        local startZ = z + (direction < 0 and 40 or 0)
+        arrowStroke(x - 4, startZ - direction * 4, x, startZ + direction * 4, direction)
+        arrowStroke(x + 4, startZ - direction * 4, x, startZ + direction * 4, direction)
     end
 end
 makeBelt("EsteiraParaOFundo", -BELT_OFFSET, -1)
@@ -233,7 +308,6 @@ print("[MapaReferenciaVisual] Mapa, seis bases e duas esteiras criados.")
 
 -- Detector de movimento separado do gameplay.
 -- Requer AntiExploit como ModuleScript irmão, com a API Flag(player, reason).
-local Players = game:GetService("Players")
 local AntiExploit = require(script.Parent:WaitForChild("AntiExploit"))
 
 local BASE_SPEED = 16
