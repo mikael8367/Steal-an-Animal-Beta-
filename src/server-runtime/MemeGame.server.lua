@@ -243,43 +243,55 @@ local function setupAnimalSlot(slot, collector, baseNumber, slotNumber)
         animalMessage(player, "Animal colocado na vaga!")
     end)
 end
-local BASE_WIDTH, BASE_LENGTH = 82, 110
+-- Dimensoes mais compactas: a frente ocupa 68 studs em vez de 110.
+-- A distancia entre centros permanece em 120, deixando 52 studs livres entre bases.
+local BASE_WIDTH, BASE_LENGTH = 70, 68
 local BASE_SIDE_OFFSET = 92
 local BASE_POSITIONS_Z = {-180, -60, 60, 180}
-local baseColor = Color3.fromRGB(125, 132, 143)
-local gray = Color3.fromRGB(108, 113, 123)
-local frameColor = Color3.fromRGB(144, 153, 167)
-local dark = Color3.fromRGB(48, 58, 70)
-local green = Color3.fromRGB(39, 218, 61)
-local red = Color3.fromRGB(221, 49, 44)
+local baseColor = Color3.fromRGB(65, 68, 70)
+local floorGrayA = Color3.fromRGB(77, 81, 84)
+local floorGrayB = Color3.fromRGB(83, 87, 90)
+local gray = Color3.fromRGB(81, 85, 88)
+local frameColor = Color3.fromRGB(77, 82, 87)
+local dark = Color3.fromRGB(49, 53, 56)
+local green = Color3.fromRGB(34, 202, 54)
+local red = Color3.fromRGB(207, 46, 47)
 local function makeAnimalBase(number, x, z)
     local base = makePart("BaseAnimal" .. number, Vector3.new(BASE_WIDTH, 0.45, BASE_LENGTH), Vector3.new(x, 0.34, z), baseColor, Enum.Material.Concrete, true)
     local state = { part = base, slots = {}, owner = nil }
     bases[number] = state
     local inside = x < 0 and 1 or -1
-    makePart("CorredorVermelho", Vector3.new(BASE_WIDTH, 0.08, 16), Vector3.new(x, 0.605, z), red, Enum.Material.SmoothPlastic, false)
+    -- Piso cinza em placas, como na referencia. A faixa vermelha continua aberta.
+    for col = 1, 4 do
+        for _, side in ipairs({-1, 1}) do
+            local color = (col + side) % 2 == 0 and floorGrayA or floorGrayB
+            makePart("PlacaPisoBase", Vector3.new(15.7, 0.04, 33.7), Vector3.new(x + (col - 2.5) * 16, 0.585, z + side * 16.85), color, Enum.Material.SmoothPlastic, false)
+        end
+    end
+    makePart("CorredorVermelho", Vector3.new(BASE_WIDTH, 0.08, 11), Vector3.new(x, 0.605, z), red, Enum.Material.SmoothPlastic, false)
     for _, side in ipairs({-1, 1}) do
         for col = 1, 4 do
-            local positionX = x + (col - 2.5) * 20
+            local positionX = x + (col - 2.5) * 16
             local slotNumber = (side == -1 and 0 or 4) + col
-            local slot = makePart("VagaAnimalBase" .. number .. "_" .. slotNumber, Vector3.new(16, 0.1, 18), Vector3.new(positionX, 0.62, z + side * 34), gray, Enum.Material.SmoothPlastic, false)
-            local collector = makePart("ColetorAnimalBase" .. number .. "_" .. slotNumber, Vector3.new(12, 0.18, 10), Vector3.new(positionX, 0.65, z + side * 16), green, Enum.Material.SmoothPlastic, false)
+            local slot = makePart("VagaAnimalBase" .. number .. "_" .. slotNumber, Vector3.new(16, 0.1, 18), Vector3.new(positionX, 0.62, z + side * 23), gray, Enum.Material.SmoothPlastic, false)
+            local collector = makePart("ColetorAnimalBase" .. number .. "_" .. slotNumber, Vector3.new(10, 0.18, 7), Vector3.new(positionX, 0.65, z + side * 10), green, Enum.Material.SmoothPlastic, false)
             setupAnimalSlot(slot, collector, number, slotNumber)
         end
     end
-    -- Estrutura como na referencia, com entrada aberta para as esteiras.
-    local roofY = 22
-    makePart("TelhadoBase", Vector3.new(BASE_WIDTH + 4, 1.4, BASE_LENGTH + 4), Vector3.new(x, roofY, z), frameColor, Enum.Material.Concrete, true)
+    -- Vigas abertas, sem o teto fechado que escondia o interior na foto.
+    local roofY = 18
     for _, dx in ipairs({-1, 1}) do
+        makePart("VigaFrontalBase", Vector3.new(3, 1.2, BASE_LENGTH + 2), Vector3.new(x + dx * (BASE_WIDTH/2 - 1.5), roofY, z), frameColor, Enum.Material.Metal, true)
         for _, dz in ipairs({-1, 1}) do
             makePart("PilarBase", Vector3.new(3, roofY, 3), Vector3.new(x + dx * (BASE_WIDTH/2 - 1.5), roofY/2 + 0.565, z + dz * (BASE_LENGTH/2 - 1.5)), frameColor, Enum.Material.Metal, true)
         end
     end
     for _, side in ipairs({-1, 1}) do
+        makePart("VigaLateralBase", Vector3.new(BASE_WIDTH, 1.2, 3), Vector3.new(x, roofY, z + side * (BASE_LENGTH/2 - 1.5)), frameColor, Enum.Material.Metal, true)
         makePart("MuretaLateralBase", Vector3.new(BASE_WIDTH, 2, 2), Vector3.new(x, 1.565, z + side * (BASE_LENGTH/2 - 1)), dark, Enum.Material.Metal, true)
     end
     makePart("MuretaFundoBase", Vector3.new(2, 2, BASE_LENGTH), Vector3.new(x - inside * (BASE_WIDTH/2 - 1), 1.565, z), dark, Enum.Material.Metal, true)
-    local board = makePart("PlacaNomeBase", Vector3.new(1.4, 8, 60), Vector3.new(x + inside * (BASE_WIDTH/2 - 1), 27.3, z), Color3.fromRGB(218, 166, 123), Enum.Material.WoodPlanks, false)
+    local board = makePart("PlacaNomeBase", Vector3.new(1.4, 7, 44), Vector3.new(x + inside * (BASE_WIDTH/2 - 1), 21.8, z), Color3.fromRGB(103, 70, 47), Enum.Material.WoodPlanks, false)
     local face = inside == 1 and Enum.NormalId.Right or Enum.NormalId.Left
     local label, sign = surfaceText(board, face, "IdentificacaoBase", "", Color3.fromRGB(255, 255, 255))
     label.Position = UDim2.new(0.18, 0, 0, 0)
