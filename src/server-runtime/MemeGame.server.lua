@@ -1,148 +1,79 @@
--- Cenario decorativo inspirado em mapa_referencia.jpg.
--- Este script cria apenas geometria visual/colisivel: nao cria gameplay,
--- personagens, itens, prompts, interface ou SpawnLocation.
--- O SpawnLocation ArenaSpawn existente em Main.server.lua permanece intacto.
-
+-- Mapa retangular com corredor largo e aberto, sem memes ou cercados.
 local Workspace = game:GetService("Workspace")
-
 local MAP_NAME = "MapaReferenciaVisual"
 local oldMap = Workspace:FindFirstChild(MAP_NAME)
 if oldMap then
-	if not oldMap:IsA("Folder") then
-		error(("[%s] Nome reservado ocupado por %s; nada foi removido."):format(MAP_NAME, oldMap.ClassName))
-	end
-	oldMap:Destroy()
+    if not oldMap:IsA("Folder") then error("Nome reservado do mapa ocupado; nada foi removido") end
+    oldMap:Destroy()
 end
-
 local map = Instance.new("Folder")
 map.Name = MAP_NAME
 map.Parent = Workspace
-
-local function makePart(name, size, position, color, material, canCollide, parent)
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Size = size
-	part.Position = position
-	part.Color = color
-	part.Material = material or Enum.Material.SmoothPlastic
-	part.Anchored = true
-	part.CanCollide = canCollide == true
-	part.CanTouch = false
-	part.CanQuery = canCollide == true
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.Parent = parent or map
-	return part
+local function makePart(name, size, position, color, material, collide)
+    local part = Instance.new("Part")
+    part.Name = name
+    part.Size = size
+    part.Position = position
+    part.Color = color
+    part.Material = material or Enum.Material.SmoothPlastic
+    part.Anchored = true
+    part.CanCollide = collide == true
+    part.CanTouch = false
+    part.CanQuery = collide == true
+    part.TopSurface = Enum.SurfaceType.Smooth
+    part.BottomSurface = Enum.SurfaceType.Smooth
+    part.Parent = map
+    return part
 end
-
-local COLORS = {
-	grassA = Color3.fromRGB(159, 218, 88),
-	grassB = Color3.fromRGB(171, 228, 99),
-	dirtA = Color3.fromRGB(153, 92, 53),
-	dirtB = Color3.fromRGB(174, 107, 63),
-	rim = Color3.fromRGB(54, 211, 43),
-	white = Color3.fromRGB(239, 239, 225),
-	post = Color3.fromRGB(36, 39, 36),
-	yellow = Color3.fromRGB(222, 187, 61),
-	pale = Color3.fromRGB(224, 224, 204),
-	accent = Color3.fromRGB(133, 86, 50),
-}
-
--- Plataforma elevada ampla com piso quadriculado verde.
-local WIDTH, DEPTH, TILE = 240, 180, 20
-makePart("ArenaFoundation", Vector3.new(WIDTH, 4, DEPTH), Vector3.new(0, -2, 0), COLORS.dirtA, Enum.Material.Ground, true)
-for ix = 0, WIDTH / TILE - 1 do
-	for iz = 0, DEPTH / TILE - 1 do
-		local color = (ix + iz) % 2 == 0 and COLORS.grassA or COLORS.grassB
-		makePart(
-			"GrassCheckerTile",
-			Vector3.new(TILE, 0.14, TILE),
-			Vector3.new(-WIDTH / 2 + (ix + 0.5) * TILE, 0.07, -DEPTH / 2 + (iz + 0.5) * TILE),
-			color,
-			Enum.Material.SmoothPlastic,
-			false
-		)
-	end
+local grassA, grassB = Color3.fromRGB(159,218,88), Color3.fromRGB(171,228,99)
+local dirtA, dirtB = Color3.fromRGB(153,92,53), Color3.fromRGB(174,107,63)
+local rim = Color3.fromRGB(54,211,43)
+local WIDTH, DEPTH, TILE = 260, 180, 20
+local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 220, 140
+local WALL_HEIGHT, WALL_THICKNESS = 16, 3
+-- Piso continuo, na mesma altura e com a mesma textura quadriculada.
+makePart("ArenaFoundation", Vector3.new(WIDTH,4,DEPTH), Vector3.new(0,-2,0), dirtA, Enum.Material.Ground, true)
+makePart("CorridorFoundation", Vector3.new(CORRIDOR_WIDTH,4,CORRIDOR_LENGTH), Vector3.new(0,-2,DEPTH/2+CORRIDOR_LENGTH/2), dirtA, Enum.Material.Ground, true)
+local function floorTiles(xStart, zStart, nx, nz, colorXOffset, colorZOffset)
+    for ix=0,nx-1 do
+        for iz=0,nz-1 do
+            local color = (ix+iz+colorXOffset+colorZOffset)%2 == 0 and grassA or grassB
+            makePart("GrassCheckerTile", Vector3.new(TILE,0.14,TILE), Vector3.new(xStart+(ix+0.5)*TILE,0.07,zStart+(iz+0.5)*TILE), color, Enum.Material.SmoothPlastic, false)
+        end
+    end
 end
-
--- Muros altos de terra em padrao quadriculado; a borda verde acompanha o topo.
-local WALL_HEIGHT, WALL_THICKNESS, BRICK_LENGTH, BRICK_HEIGHT = 16, 3, 20, 8
-local function buildWall(horizontal, edge, length, start)
-	local count = math.floor(length / BRICK_LENGTH)
-	for segment = 0, count - 1 do
-		local run = start + (segment + 0.5) * BRICK_LENGTH
-		for row = 0, WALL_HEIGHT / BRICK_HEIGHT - 1 do
-			local color = (segment + row) % 2 == 0 and COLORS.dirtA or COLORS.dirtB
-			local size, position
-			if horizontal then
-				size = Vector3.new(BRICK_LENGTH, BRICK_HEIGHT, WALL_THICKNESS)
-				position = Vector3.new(run, (row + 0.5) * BRICK_HEIGHT, edge)
-			else
-				size = Vector3.new(WALL_THICKNESS, BRICK_HEIGHT, BRICK_LENGTH)
-				position = Vector3.new(edge, (row + 0.5) * BRICK_HEIGHT, run)
-			end
-			makePart("CheckerDirtWall", size, position, color, Enum.Material.SmoothPlastic, true)
-		end
-	end
+floorTiles(-WIDTH/2,-DEPTH/2,WIDTH/TILE,DEPTH/TILE,0,0)
+floorTiles(-CORRIDOR_WIDTH/2,DEPTH/2,CORRIDOR_WIDTH/TILE,CORRIDOR_LENGTH/TILE,(WIDTH-CORRIDOR_WIDTH)/2/TILE,DEPTH/TILE)
+-- Paredes de terra quadriculada; o fim do corredor nao tem parede.
+local function wall(horizontal, edge, length, start)
+    for segment=0,length/TILE-1 do
+        local run=start+(segment+0.5)*TILE
+        for row=0,1 do
+            local color=(segment+row)%2 == 0 and dirtA or dirtB
+            local size=horizontal and Vector3.new(TILE,8,WALL_THICKNESS) or Vector3.new(WALL_THICKNESS,8,TILE)
+            local pos=horizontal and Vector3.new(run,(row+0.5)*8,edge) or Vector3.new(edge,(row+0.5)*8,run)
+            makePart("CheckerDirtWall",size,pos,color,Enum.Material.SmoothPlastic,true)
+        end
+    end
 end
-
-buildWall(true, -DEPTH / 2 + WALL_THICKNESS / 2, WIDTH, -WIDTH / 2)
-buildWall(true, DEPTH / 2 - WALL_THICKNESS / 2, WIDTH, -WIDTH / 2)
-buildWall(false, -WIDTH / 2 + WALL_THICKNESS / 2, DEPTH, -DEPTH / 2)
-buildWall(false, WIDTH / 2 - WALL_THICKNESS / 2, DEPTH, -DEPTH / 2)
-local RIM_WIDTH = 8
-local RIM_Y = WALL_HEIGHT + 0.5
-makePart("BrightGreenPerimeterRim", Vector3.new(WIDTH + RIM_WIDTH, 1, RIM_WIDTH), Vector3.new(0, RIM_Y, -DEPTH / 2), COLORS.rim, Enum.Material.SmoothPlastic, true)
-makePart("BrightGreenPerimeterRim", Vector3.new(WIDTH + RIM_WIDTH, 1, RIM_WIDTH), Vector3.new(0, RIM_Y, DEPTH / 2), COLORS.rim, Enum.Material.SmoothPlastic, true)
-makePart("BrightGreenPerimeterRim", Vector3.new(RIM_WIDTH, 1, DEPTH - RIM_WIDTH), Vector3.new(-WIDTH / 2, RIM_Y, 0), COLORS.rim, Enum.Material.SmoothPlastic, true)
-makePart("BrightGreenPerimeterRim", Vector3.new(RIM_WIDTH, 1, DEPTH - RIM_WIDTH), Vector3.new(WIDTH / 2, RIM_Y, 0), COLORS.rim, Enum.Material.SmoothPlastic, true)
-
--- Cercados vazios, em posicoes e cores que repetem a composicao da foto.
-local function buildFence(name, centerX, centerZ, width, depth, railColor)
-	local railHeight = { 1.1, 2.45 }
-	local postHeight = 3.3
-	local postSpacing = 9
-	local postSize = 0.65
-	local railThickness = 0.34
-	local yBase = 0.18
-
-	local function side(horizontal, fixed, start, length)
-		local count = math.ceil(length / postSpacing)
-		local actualSpacing = length / count
-		for index = 0, count do
-			local along = start - length / 2 + index * actualSpacing
-			local pos = horizontal and Vector3.new(along, yBase + postHeight / 2, fixed)
-				or Vector3.new(fixed, yBase + postHeight / 2, along)
-			makePart(name .. "Post", Vector3.new(postSize, postHeight, postSize), pos, COLORS.post, Enum.Material.SmoothPlastic, true)
-		end
-		for _, height in ipairs(railHeight) do
-			local size = horizontal and Vector3.new(length, railThickness, railThickness)
-				or Vector3.new(railThickness, railThickness, length)
-			local pos = horizontal and Vector3.new(start, yBase + height, fixed)
-				or Vector3.new(fixed, yBase + height, start)
-			makePart(name .. "Rail", size, pos, railColor, Enum.Material.SmoothPlastic, true)
-		end
-	end
-
-	side(true, centerZ - depth / 2, centerX, width)
-	side(true, centerZ + depth / 2, centerX, width)
-	side(false, centerX - width / 2, centerZ, depth)
-	side(false, centerX + width / 2, centerZ, depth)
-end
-
--- Cercado branco maior na parte dianteira; o spawn existente em (0, 0, 0)
--- fica fora dele e continua sendo o unico ponto de spawn do mapa.
-buildFence("WhitePen", -8, 38, 106, 48, COLORS.white)
-
--- Cercado amarelo no fundo-direita, com um retangulo claro vazio no interior.
-buildFence("YellowPen", 45, -43, 78, 42, COLORS.yellow)
-makePart("PaleEmptyRectangle", Vector3.new(62, 0.16, 11), Vector3.new(45, 0.17, -43), COLORS.pale, Enum.Material.SmoothPlastic, true)
-
--- Pequeno cercado terroso no fundo-esquerda, tambem sem conteudo.
-buildFence("EarthPen", -54, -43, 44, 24, COLORS.accent)
-
-print("[MapaReferenciaVisual] Cenario decorativo criado; spawn existente preservado.")
-
+wall(true,-DEPTH/2+WALL_THICKNESS/2,WIDTH,-WIDTH/2)
+wall(false,-WIDTH/2+WALL_THICKNESS/2,DEPTH,-DEPTH/2)
+wall(false,WIDTH/2-WALL_THICKNESS/2,DEPTH,-DEPTH/2)
+local shoulder=(WIDTH-CORRIDOR_WIDTH)/2
+wall(true,DEPTH/2-WALL_THICKNESS/2,shoulder,-WIDTH/2)
+wall(true,DEPTH/2-WALL_THICKNESS/2,shoulder,CORRIDOR_WIDTH/2)
+wall(false,-CORRIDOR_WIDTH/2+WALL_THICKNESS/2,CORRIDOR_LENGTH,DEPTH/2)
+wall(false,CORRIDOR_WIDTH/2-WALL_THICKNESS/2,CORRIDOR_LENGTH,DEPTH/2)
+local function edge(size,pos) makePart("BrightGreenPerimeterRim",size,pos,rim,Enum.Material.SmoothPlastic,true) end
+local y=16.5
+edge(Vector3.new(WIDTH+8,1,8),Vector3.new(0,y,-DEPTH/2))
+edge(Vector3.new(8,1,DEPTH),Vector3.new(-WIDTH/2,y,0))
+edge(Vector3.new(8,1,DEPTH),Vector3.new(WIDTH/2,y,0))
+edge(Vector3.new(shoulder,1,8),Vector3.new(-WIDTH/2+shoulder/2,y,DEPTH/2))
+edge(Vector3.new(shoulder,1,8),Vector3.new(WIDTH/2-shoulder/2,y,DEPTH/2))
+edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(-CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
+edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
+print("[MapaReferenciaVisual] Mapa retangular e corredor largo aberto criados.")
 
 -- Detector de movimento separado do gameplay.
 -- Requer AntiExploit como ModuleScript irmão, com a API Flag(player, reason).
