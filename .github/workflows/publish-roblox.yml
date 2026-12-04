@@ -28,6 +28,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Verificar destino Roblox
+        env:
+          EXPECTED_UNIVERSE_ID: "10780715088"
+          EXPECTED_PLACE_ID: "96335221407506"
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          if [ "$ROBLOX_UNIVERSE_ID" = "$EXPECTED_UNIVERSE_ID" ] && [ "$ROBLOX_PLACE_ID" = "$EXPECTED_PLACE_ID" ]; then
+            echo "DESTINO_CONFERE"
+          else
+            echo "DESTINO_NAO_CONFERE"
+            exit 1
+          fi
+
       - name: Baixar código do repositório
         uses: actions/checkout@v4
 
