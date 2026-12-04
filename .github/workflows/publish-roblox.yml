@@ -95,9 +95,7 @@ jobs:
           source_node = props.find("./string[@name='Source']") if props is not None else None
           source = source_node.text if source_node is not None and source_node.text else ""
           required = [
-              "TestBase",
-              "CentralTestPlatform",
-              "CentralTestSpawn",
+              "ArenaSpawn",
               "Instance.new",
               "MessagingService:SubscribeAsync",
               "TeleportService:TeleportAsync",
@@ -158,7 +156,7 @@ jobs:
           game_props = meme_game.find("./Properties")
           game_node = game_props.find("./string[@name='Source']") if game_props is not None else None
           game_source = game_node.text if game_node is not None and game_node.text else ""
-          game_required = ["AntiExploit.Flag", "horizontalSpeed", "horizontalDistance", "teleportDistanceLimit", "impossibleTeleport", "impossibleFlight", "airborneSince", "airStartY", "upwardTime", "hoverTime", "FloorMaterial", "lastPickupAt", "near(p,item,9)"]
+          game_required = ["AntiExploit.Flag", "horizontalSpeed", "horizontalDistance", "teleportDistanceLimit", "impossibleTeleport", "impossibleFlight", "airborneSince", "airStartY", "upwardTime", "hoverTime", "FloorMaterial", "MapaReferenciaVisual", "GrassCheckerTile", "WhitePen", "YellowPen"]
           game_missing = [token for token in game_required if token not in game_source]
           if game_missing:
               raise SystemExit("Proteção de gameplay incompleta; faltando: " + ", ".join(game_missing))
@@ -170,7 +168,7 @@ jobs:
                   if name_node is not None and name_node.text in ("ServerScriptService", "Workspace"):
                       raise SystemExit("Foi encontrado Script solto na raiz com nome de serviço.")
 
-          print(f"Hierarquia Roblox validada; builder, cliente, módulo anti-exploit e proteção de gameplay encontrados. Build: {size} bytes.")
+          print(f"Hierarquia Roblox validada; builder, cliente, módulo anti-exploit e proteção de movimento e mapa encontrados. Build: {size} bytes.")
           PY
 
       - name: Guardar build validado
@@ -195,7 +193,7 @@ jobs:
           path: build
 
       - name: Confirmar publicação de teste
-        run: echo "Publicação de teste autorizada pelo proprietário; este build contém somente a base plana temporária."
+        run: echo "Publicação de teste autorizada pelo proprietário; este build contém o mapa sem memes."
 
       - name: Verificar configurações de publicação
         env:
