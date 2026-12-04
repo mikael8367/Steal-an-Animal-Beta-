@@ -28,8 +28,8 @@ end
 local grassA, grassB = Color3.fromRGB(159,218,88), Color3.fromRGB(171,228,99)
 local dirtA, dirtB = Color3.fromRGB(153,92,53), Color3.fromRGB(174,107,63)
 local rim = Color3.fromRGB(54,211,43)
-local WIDTH, DEPTH, TILE = 260, 180, 20
-local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 220, 140
+local WIDTH, DEPTH, TILE = 260, 80, 20
+local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 100, 200
 local WALL_HEIGHT, WALL_THICKNESS = 16, 3
 -- Piso continuo, na mesma altura e com a mesma textura quadriculada.
 makePart("ArenaFoundation", Vector3.new(WIDTH,4,DEPTH), Vector3.new(0,-2,0), dirtA, Enum.Material.Ground, true)
