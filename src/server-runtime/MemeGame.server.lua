@@ -28,7 +28,7 @@ end
 local grassA, grassB = Color3.fromRGB(159,218,88), Color3.fromRGB(171,228,99)
 local dirtA, dirtB = Color3.fromRGB(153,92,53), Color3.fromRGB(174,107,63)
 local rim = Color3.fromRGB(54,211,43)
-local WIDTH, DEPTH, TILE = 300, 120, 20
+local WIDTH, DEPTH, TILE = 300, 480, 20
 local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 100, 200
 local WALL_HEIGHT, WALL_THICKNESS = 16, 3
 -- Piso continuo, na mesma altura e com a mesma textura quadriculada.
@@ -73,7 +73,163 @@ edge(Vector3.new(shoulder,1,8),Vector3.new(-WIDTH/2+shoulder/2,y,DEPTH/2))
 edge(Vector3.new(shoulder,1,8),Vector3.new(WIDTH/2-shoulder/2,y,DEPTH/2))
 edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(-CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
 edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
-print("[MapaReferenciaVisual] Mapa retangular e corredor largo aberto criados.")
+-- Seis bases, cada uma com tres vagas em cada lado e um corredor central.
+-- Os animais serao produzidos depois. Para a futura integracao, o jogador
+-- equipa uma Tool provida pelo servidor com atributo AnimalId; o modelo
+-- correspondente deve existir em ServerStorage/ModelosAnimais.
+local ServerStorage = game:GetService("ServerStorage")
+local Debris = game:GetService("Debris")
+local function animalMessage(player, message)
+    local gui = player:FindFirstChildOfClass("PlayerGui")
+    if not gui then return end
+    local screen = Instance.new("ScreenGui")
+    screen.Name = "AvisoVagaAnimal"
+    screen.ResetOnSpawn = false
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.8, 0, 0, 44)
+    label.Position = UDim2.new(0.1, 0, 0.8, 0)
+    label.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    label.BackgroundTransparency = 0.2
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.TextScaled = true
+    label.Text = message
+    label.Parent = screen
+    screen.Parent = gui
+    Debris:AddItem(screen, 3)
+end
+local function setupAnimalSlot(slot, baseNumber, slotNumber)
+    slot:SetAttribute("BaseNumero", baseNumber)
+    slot:SetAttribute("VagaNumero", slotNumber)
+    local prompt = Instance.new("ProximityPrompt")
+    prompt.ActionText = "Colocar animal"
+    prompt.ObjectText = "Vaga " .. slotNumber
+    prompt.KeyboardKeyCode = Enum.KeyCode.E
+    prompt.HoldDuration = 0
+    prompt.MaxActivationDistance = 12
+    prompt.RequiresLineOfSight = false
+    prompt.Parent = slot
+    local occupied = false
+    prompt.Triggered:Connect(function(player)
+        if occupied then return end
+        local character = player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if not root or not humanoid or humanoid.Health <= 0 or (root.Position - slot.Position).Magnitude > 14 then return end
+        local tool = character:FindFirstChildOfClass("Tool")
+        local animalId = tool and tool:GetAttribute("AnimalId")
+        if type(animalId) ~= "string" or not animalId:match("^[%w_-]+$") then
+            animalMessage(player, "Equipe um animal para colocar nesta vaga.")
+            return
+        end
+        local folder = ServerStorage:FindFirstChild("ModelosAnimais")
+        local template = folder and folder:IsA("Folder") and folder:FindFirstChild(animalId)
+        if not template or not template:IsA("Model") or not template.Archivable then
+            animalMessage(player, "Este animal ainda nao esta disponivel.")
+            return
+        end
+        occupied = true
+        local model
+        local ok, err = pcall(function()
+            model = template:Clone()
+            assert(model, "Modelo nao pode ser clonado")
+            local hasPart = false
+            for _, item in ipairs(model:GetDescendants()) do
+                if item:IsA("BasePart") then
+                    hasPart = true
+                    item.Anchored = true
+                    item.CanCollide = false
+                    item.CanTouch = false
+                elseif item:IsA("LuaSourceContainer") or item:IsA("ProximityPrompt") then
+                    item:Destroy()
+                end
+            end
+            assert(hasPart, "Modelo nao tem partes")
+            local box, size = model:GetBoundingBox()
+            assert(size.X <= 28 and size.Z <= 28 and size.Y <= 25, "Modelo maior que a vaga")
+            model.Name = "AnimalNaBase"
+            model:SetAttribute("DonoUserId", player.UserId)
+            model:SetAttribute("AnimalId", animalId)
+            model:PivotTo(model:GetPivot() + Vector3.new(slot.Position.X - box.Position.X, slot.Position.Y + slot.Size.Y / 2 + size.Y / 2 - box.Position.Y, slot.Position.Z - box.Position.Z))
+            model.Parent = map
+        end)
+        if not ok then
+            if model then model:Destroy() end
+            occupied = false
+            warn("[VagaAnimal] Nao foi possivel colocar o animal: " .. tostring(err))
+            animalMessage(player, "Nao foi possivel colocar esse animal.")
+            return
+        end
+        prompt.Enabled = false
+        tool:Destroy()
+        animalMessage(player, "Animal colocado na vaga!")
+    end)
+end
+local BASE_WIDTH, BASE_LENGTH = 82, 110
+local BASE_SIDE_OFFSET = 92
+local BASE_POSITIONS_Z = {-150, 0, 150}
+local baseColor = Color3.fromRGB(200, 174, 126)
+local slotColor = Color3.fromRGB(235, 220, 172)
+local borderColor = Color3.fromRGB(119, 88, 52)
+local function makeAnimalBase(number, x, z)
+    local base = makePart("BaseAnimal" .. number, Vector3.new(BASE_WIDTH, 0.45, BASE_LENGTH), Vector3.new(x, 0.34, z), baseColor, Enum.Material.WoodPlanks, true)
+    -- Tres vagas de cada lado, com uma passagem central livre.
+    for sideIndex, side in ipairs({-1, 1}) do
+        for rowIndex = 1, 3 do
+            local slotNumber = (sideIndex - 1) * 3 + rowIndex
+            local slot = makePart("VagaAnimalBase" .. number .. "_" .. slotNumber, Vector3.new(28, 0.08, 28), Vector3.new(x + side * 23, 0.605, z + (rowIndex - 2) * 32), slotColor, Enum.Material.SmoothPlastic, false)
+            setupAnimalSlot(slot, number, slotNumber)
+        end
+    end
+    makePart("BordaBaseAnimal", Vector3.new(BASE_WIDTH, 0.08, 2), Vector3.new(x, 0.605, z - BASE_LENGTH / 2 + 1), borderColor, Enum.Material.WoodPlanks, false)
+    makePart("BordaBaseAnimal", Vector3.new(2, 0.08, BASE_LENGTH), Vector3.new(x - BASE_WIDTH / 2 + 1, 0.605, z), borderColor, Enum.Material.WoodPlanks, false)
+    makePart("BordaBaseAnimal", Vector3.new(2, 0.08, BASE_LENGTH), Vector3.new(x + BASE_WIDTH / 2 - 1, 0.605, z), borderColor, Enum.Material.WoodPlanks, false)
+    local sign = Instance.new("BillboardGui")
+    sign.Name = "IdentificacaoBase"
+    sign.Adornee = base
+    sign.Size = UDim2.fromOffset(160, 40)
+    sign.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+    sign.AlwaysOnTop = false
+    sign.MaxDistance = 180
+    sign.Parent = base
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Text = "BASE " .. number
+    label.Font = Enum.Font.GothamBold
+    label.TextScaled = true
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.TextStrokeTransparency = 0.2
+    label.Parent = sign
+end
+for row, z in ipairs(BASE_POSITIONS_Z) do
+    makeAnimalBase(row, -BASE_SIDE_OFFSET, z)
+    makeAnimalBase(row + 3, BASE_SIDE_OFFSET, z)
+end
+
+-- Duas esteiras entre o fundo e perto da entrada do corredor.
+-- As superficies ancoradas transferem velocidade por atrito aos objetos sobre elas.
+local BELT_WIDTH, BELT_LENGTH, BELT_SPEED = 22, 440, 10
+local BELT_OFFSET = 14
+local beltColor = Color3.fromRGB(53, 61, 68)
+local arrowColor = Color3.fromRGB(250, 215, 75)
+local function arrowStroke(x1, z1, x2, z2)
+    local dx, dz = x2 - x1, z2 - z1
+    local length = math.sqrt(dx * dx + dz * dz)
+    local stroke = makePart("SetaEsteira", Vector3.new(1.5, 0.08, length), Vector3.new((x1 + x2) / 2, 0.84, (z1 + z2) / 2), arrowColor, Enum.Material.SmoothPlastic, false)
+    stroke.CFrame = CFrame.new((x1 + x2) / 2, 0.84, (z1 + z2) / 2) * CFrame.Angles(0, math.atan2(dx, dz), 0)
+end
+local function makeBelt(name, x, direction)
+    local belt = makePart(name, Vector3.new(BELT_WIDTH, 0.6, BELT_LENGTH), Vector3.new(x, 0.47, 0), beltColor, Enum.Material.Metal, true)
+    belt.CustomPhysicalProperties = PhysicalProperties.new(0.7, 1, 0, 100, 1)
+    belt.AssemblyLinearVelocity = Vector3.new(0, 0, direction * BELT_SPEED)
+    for z = -200, 200, 40 do
+        arrowStroke(x - 6, z - direction * 4, x, z + direction * 4)
+        arrowStroke(x + 6, z - direction * 4, x, z + direction * 4)
+    end
+end
+makeBelt("EsteiraParaOFundo", -BELT_OFFSET, -1)
+makeBelt("EsteiraParaOCorredor", BELT_OFFSET, 1)
+print("[MapaReferenciaVisual] Mapa, seis bases e duas esteiras criados.")
 
 -- Detector de movimento separado do gameplay.
 -- Requer AntiExploit como ModuleScript irmão, com a API Flag(player, reason).
