@@ -157,9 +157,12 @@ end
 local function scenePart(name, size, x, y, z, color, material, shape)
     return shapedDecoration(name, size, Vector3.new(x, y, z), color, material, shape)
 end
-local function decorateBiome(biome, side, z)
-    local x = side * 51
-    local outerX = side * 60
+local function decorateBiome(biome, side, z, station)
+    local x = side * 50
+    local outerX = side * 58
+    -- Alterna pequenos elementos de apoio entre estações, sem invadir o eixo do caminho.
+    local variation = (station - 1 + (side == 1 and 1 or 0)) % 3 + 1
+    if variation == 1 then
     if biome.name == "FLORESTA" then
         scenePart("TroncoFloresta", Vector3.new(3.4, 10, 3.4), x, 5, z, Color3.fromRGB(111, 76, 48), Enum.Material.Wood)
         scenePart("CopaBaixaFloresta", Vector3.new(13, 9, 13), x, 11, z, Color3.fromRGB(72, 145, 65), nil, Enum.PartType.Ball)
@@ -168,7 +171,7 @@ local function decorateBiome(biome, side, z)
         scenePart("CogumeloFloresta", Vector3.new(1.3, 4, 1.3), x - side * 7, 2, z + 8, Color3.fromRGB(238, 222, 183), Enum.Material.Wood)
         scenePart("ChapeuCogumeloFloresta", Vector3.new(4.8, 2, 4.8), x - side * 7, 4.3, z + 8, Color3.fromRGB(203, 89, 68), nil, Enum.PartType.Ball)
     elseif biome.name == "LAGO" then
-        scenePart("LaminaDaguaLago", Vector3.new(23, 0.12, 25), outerX, 0.16, z, Color3.fromRGB(89, 190, 207), Enum.Material.Glass)
+        scenePart("LaminaDaguaLago", Vector3.new(14, 0.12, 25), outerX, 0.16, z, Color3.fromRGB(89, 190, 207), Enum.Material.Glass)
         scenePart("IlhotaLago", Vector3.new(10, 2.4, 9), x, 1.1, z + side * 4, Color3.fromRGB(138, 167, 150), Enum.Material.Slate, Enum.PartType.Ball)
         for reed = 1, 3 do
             local rx = outerX - side * (reed * 2)
@@ -177,7 +180,7 @@ local function decorateBiome(biome, side, z)
         end
         scenePart("PedraRedondaLago", Vector3.new(7, 4, 6), x + side * 3, 2, z - 9, Color3.fromRGB(167, 187, 182), Enum.Material.Slate, Enum.PartType.Ball)
     elseif biome.name == "DESERTO" then
-        scenePart("DunaDeserto", Vector3.new(20, 3, 25), outerX, 1.5, z, Color3.fromRGB(224, 185, 112), Enum.Material.Sand, Enum.PartType.Ball)
+        scenePart("DunaDeserto", Vector3.new(14, 3, 25), outerX, 1.5, z, Color3.fromRGB(224, 185, 112), Enum.Material.Sand, Enum.PartType.Ball)
         scenePart("CactoPrincipalDeserto", Vector3.new(3.5, 12, 3.5), x, 6, z, Color3.fromRGB(65, 133, 76), Enum.Material.Grass)
         scenePart("BracoCactoDeserto", Vector3.new(7, 2.5, 2.5), x + side * 3.7, 7.5, z + 1, Color3.fromRGB(65, 133, 76), Enum.Material.Grass)
         scenePart("BracoVerticalDeserto", Vector3.new(2.4, 5, 2.4), x + side * 6, 8.5, z + 1, Color3.fromRGB(65, 133, 76), Enum.Material.Grass)
@@ -191,23 +194,203 @@ local function decorateBiome(biome, side, z)
         scenePart("FolhaGrandeSelva", Vector3.new(8, 1, 5), outerX, 2.2, z - 7, Color3.fromRGB(42, 143, 73), Enum.Material.Grass)
         scenePart("FlorTropicalSelva", Vector3.new(3.2, 3.2, 3.2), x - side * 8, 1.8, z + 10, Color3.fromRGB(238, 103, 120), nil, Enum.PartType.Ball)
     elseif biome.name == "NEVE" then
-        scenePart("BancoNeve", Vector3.new(22, 3, 20), outerX, 1.5, z, Color3.fromRGB(235, 246, 247), Enum.Material.Snow, Enum.PartType.Ball)
+        scenePart("BancoNeve", Vector3.new(14, 3, 20), outerX, 1.5, z, Color3.fromRGB(235, 246, 247), Enum.Material.Snow, Enum.PartType.Ball)
         scenePart("PinheiroNeveTronco", Vector3.new(2.5, 8, 2.5), x, 4, z + 2, Color3.fromRGB(100, 79, 61), Enum.Material.Wood)
         scenePart("PinheiroNeveCopa", Vector3.new(10, 11, 10), x, 10, z + 2, Color3.fromRGB(65, 130, 119), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
         scenePart("PontaGeloNeve", Vector3.new(4, 10, 4), x - side * 8, 5, z - 8, Color3.fromRGB(133, 214, 231), Enum.Material.Glass)
         scenePart("CristalNeveSecundario", Vector3.new(3, 7, 3), x - side * 8, 3.5, z - 8, Color3.fromRGB(197, 242, 247), Enum.Material.Ice)
     elseif biome.name == "VULCAO" then
-        scenePart("RochaVulcaoGrande", Vector3.new(13, 9, 12), outerX, 4.5, z, Color3.fromRGB(67, 55, 54), Enum.Material.Slate, Enum.PartType.Ball)
-        scenePart("RochaVulcaoPequena", Vector3.new(8, 5, 7), x, 2.5, z + 9, Color3.fromRGB(87, 65, 60), Enum.Material.Slate, Enum.PartType.Ball)
-        scenePart("LavaVulcao", Vector3.new(18, 0.16, 8), x, 0.18, z - 9, Color3.fromRGB(246, 83, 35), Enum.Material.Neon)
-        scenePart("FendaLavaVulcao", Vector3.new(1.2, 0.18, 12), outerX - side * 5, 0.2, z + 9, Color3.fromRGB(255, 160, 48), Enum.Material.Neon)
-        scenePart("BrasaVulcao", Vector3.new(2.5, 2.5, 2.5), x - side * 8, 5, z - 2, Color3.fromRGB(255, 126, 54), Enum.Material.Neon, Enum.PartType.Ball)
+        -- Mini vulcão em três camadas de rocha escura, com cratera luminosa.
+        local volcanoX = side * 51
+        for layer, data in ipairs({{14, 3.5}, {10, 7}, {6, 10}}) do
+            local diameter, centerY = data[1], data[2]
+            local rock = scenePart("CamadaMiniVulcao", Vector3.new(4, diameter, diameter), volcanoX, centerY, z, Color3.fromRGB(67 + layer * 4, 55, 54), Enum.Material.Slate, Enum.PartType.Cylinder)
+            rock.CFrame = CFrame.new(volcanoX, centerY, z) * CFrame.Angles(0, 0, math.rad(90))
+        end
+        local crater = scenePart("CrateraMiniVulcao", Vector3.new(0.35, 5, 5), volcanoX, 13.25, z, Color3.fromRGB(255, 113, 35), Enum.Material.Neon, Enum.PartType.Cylinder)
+        crater.CFrame = CFrame.new(volcanoX, 13.25, z) * CFrame.Angles(0, 0, math.rad(90))
+        -- Três filetes escalonados descem pela encosta; todos são decorativos e sem colisão.
+        local flowLayout = {{3.2,10.5,0},{4.7,7.5,-2.2},{6.6,4.5,2.2}}
+        for flow, data in ipairs(flowLayout) do
+            local flowX = volcanoX + side * data[1]
+            local flowY = data[2]
+            local flowZ = z + data[3]
+            local lava = scenePart("LavaEscorrendoMiniVulcao", Vector3.new(1.4, 0.2, 4.0), flowX, flowY, flowZ, Color3.fromRGB(255, 111 + flow * 18, 34), Enum.Material.Neon)
+            lava.CFrame = CFrame.new(flowX, flowY, flowZ) * CFrame.Angles(math.rad(18), 0, math.rad(side * -8))
+        end
+        scenePart("RochaVulcaoGrande", Vector3.new(12, 8, 11), outerX, 4, z + side * 9, Color3.fromRGB(67, 55, 54), Enum.Material.Slate, Enum.PartType.Ball)
+        scenePart("RochaVulcaoPequena", Vector3.new(7, 4, 6), x, 2, z + side * 13, Color3.fromRGB(87, 65, 60), Enum.Material.Slate, Enum.PartType.Ball)
+        scenePart("LagoLavaVulcao", Vector3.new(16, 0.16, 7), side * 57, 0.18, z - side * 11, Color3.fromRGB(246, 83, 35), Enum.Material.Neon)
+        scenePart("FendaLavaVulcao", Vector3.new(1.2, 0.18, 10), side * 62, 0.2, z + side * 10, Color3.fromRGB(255, 160, 48), Enum.Material.Neon)
+        scenePart("BrasaVulcao", Vector3.new(2.5, 2.5, 2.5), side * 43, 5, z - side * 5, Color3.fromRGB(255, 126, 54), Enum.Material.Neon, Enum.PartType.Ball)
     else -- ABISMO
         scenePart("CristalAbismoAlto", Vector3.new(4, 15, 4), x, 7.5, z, Color3.fromRGB(72, 221, 232), Enum.Material.Neon)
         scenePart("CristalAbismoLargo", Vector3.new(4, 10, 4), x - side * 7, 5, z + 7, Color3.fromRGB(106, 130, 242), Enum.Material.Glass)
         scenePart("CristalAbismoCurto", Vector3.new(3, 8, 3), x + side * 7, 4, z - 7, Color3.fromRGB(175, 105, 244), Enum.Material.Neon)
-        scenePart("RunasAbismo", Vector3.new(18, 0.14, 18), outerX, 0.2, z, Color3.fromRGB(94, 207, 231), Enum.Material.Neon)
+        scenePart("RunasAbismo", Vector3.new(14, 0.14, 14), outerX, 0.2, z, Color3.fromRGB(94, 207, 231), Enum.Material.Neon)
         scenePart("OrbeAbismo", Vector3.new(3.5, 3.5, 3.5), outerX, 4, z, Color3.fromRGB(183, 237, 255), Enum.Material.Neon, Enum.PartType.Ball)
+    end
+
+    else
+        local x, outer = side * 48, side * 58
+        if biome.name == "FLORESTA" then
+            if variation == 2 then
+                scenePart("TroncoCaidoFloresta",Vector3.new(14,3,3),x,1.5,z,Color3.fromRGB(111,76,48),Enum.Material.Wood,Enum.PartType.Cylinder)
+                scenePart("SamambaiaFlorestaA",Vector3.new(7,4,5),side*40,2,z-8,Color3.fromRGB(64,133,70),Enum.Material.Grass,Enum.PartType.Ball)
+                scenePart("SamambaiaFlorestaB",Vector3.new(6,3,5),side*59,1.5,z+8,Color3.fromRGB(83,155,75),Enum.Material.Grass,Enum.PartType.Ball)
+            else
+                scenePart("ArvoreJovemFloresta",Vector3.new(2.5,8,2.5),side*44,4,z+1,Color3.fromRGB(111,76,48),Enum.Material.Wood)
+                scenePart("CopaJovemFloresta",Vector3.new(9,8,9),side*44,9,z+1,Color3.fromRGB(105,177,75),nil,Enum.PartType.Ball)
+                scenePart("PedraMusgoFloresta",Vector3.new(9,4,7),side*59,2,z-7,Color3.fromRGB(106,126,79),Enum.Material.Slate,Enum.PartType.Ball)
+            end
+        elseif biome.name == "LAGO" then
+            if variation == 2 then
+                scenePart("PocaLagoA",Vector3.new(12,0.12,15),outer,0.16,z-7,Color3.fromRGB(82,177,200),Enum.Material.Glass)
+                scenePart("PocaLagoB",Vector3.new(9,0.12,11),side*47,0.16,z+8,Color3.fromRGB(108,201,211),Enum.Material.Glass)
+                for n=1,3 do scenePart("PedraPassoLago",Vector3.new(4,1.5,4),side*(43+n*5),0.8,z-8+n*7,Color3.fromRGB(167,187,182),Enum.Material.Slate,Enum.PartType.Ball) end
+            else
+                scenePart("LagoaLago",Vector3.new(14,0.12,19),outer,0.16,z+1,Color3.fromRGB(79,178,200),Enum.Material.Glass)
+                scenePart("FolhaLirioLago",Vector3.new(5,0.35,5),side*52,0.4,z-6,Color3.fromRGB(80,153,104),Enum.Material.Grass,Enum.PartType.Cylinder)
+                scenePart("FlorLirioLago",Vector3.new(2.5,1.4,2.5),side*52,1,z-6,Color3.fromRGB(246,177,190),nil,Enum.PartType.Ball)
+                scenePart("RochaLago",Vector3.new(8,4,7),side*48,2,z+8,Color3.fromRGB(137,164,161),Enum.Material.Slate,Enum.PartType.Ball)
+            end
+        elseif biome.name == "DESERTO" then
+            if variation == 2 then
+                scenePart("DunaDesertoLateral",Vector3.new(14,3.5,19),outer,1.75,z-7,Color3.fromRGB(231,194,121),Enum.Material.Sand,Enum.PartType.Ball)
+                scenePart("ArcoPedraDeserto",Vector3.new(8,9,3),side*46,4.5,z+3,Color3.fromRGB(181,125,78),Enum.Material.Sandstone)
+                scenePart("PedraDeserto",Vector3.new(8,5,7),side*59,2.5,z+8,Color3.fromRGB(173,112,72),Enum.Material.Sandstone,Enum.PartType.Ball)
+            else
+                scenePart("DunaDesertoCrescente",Vector3.new(14,3,22),outer,1.5,z-3,Color3.fromRGB(239,203,134),Enum.Material.Sand,Enum.PartType.Ball)
+                scenePart("PalmeiraDesertoTronco",Vector3.new(3,10,3),side*46,5,z+5,Color3.fromRGB(124,91,57),Enum.Material.Wood)
+                scenePart("PalmeiraDesertoCopa",Vector3.new(12,3,12),side*46,10,z+5,Color3.fromRGB(81,140,74),Enum.Material.Grass,Enum.PartType.Ball)
+                scenePart("FlorDeserto",Vector3.new(3,3,3),side*41,1.5,z+9,Color3.fromRGB(238,173,106),nil,Enum.PartType.Ball)
+            end
+        elseif biome.name == "SELVA" then
+            if variation == 2 then
+                scenePart("RaizSelvaA",Vector3.new(13,2,3),x,1,z,Color3.fromRGB(95,68,43),Enum.Material.Wood,Enum.PartType.Cylinder)
+                scenePart("RaizSelvaB",Vector3.new(10,1.8,2.5),side*50,0.9,z+5,Color3.fromRGB(110,78,48),Enum.Material.Wood,Enum.PartType.Cylinder)
+                scenePart("FolhaGrandeSelva",Vector3.new(9,1,5),side*42,2.2,z-7,Color3.fromRGB(42,143,73),Enum.Material.Grass)
+                scenePart("OrquideaSelva",Vector3.new(3.5,3.5,3.5),side*61,1.8,z-8,Color3.fromRGB(178,91,208),nil,Enum.PartType.Ball)
+            else
+                scenePart("PalmeiraSelvaTronco",Vector3.new(3,12,3),side*45,6,z+3,Color3.fromRGB(95,68,43),Enum.Material.Wood)
+                scenePart("PalmeiraSelvaCopa",Vector3.new(14,5,10),side*45,12,z+3,Color3.fromRGB(45,132,65),Enum.Material.Grass,Enum.PartType.Ball)
+                scenePart("FolhaSelvaChao",Vector3.new(8,1,5),side*59,1,z-8,Color3.fromRGB(54,154,78),Enum.Material.Grass)
+            end
+        elseif biome.name == "NEVE" then
+            if variation == 2 then
+                scenePart("BancoNeveBaixo",Vector3.new(14,2.5,18),outer,1.25,z-6,Color3.fromRGB(235,246,247),Enum.Material.Snow,Enum.PartType.Ball)
+                scenePart("BonecoNeveBase",Vector3.new(5,5,5),side*44,2.5,z+4,Color3.fromRGB(247,250,250),Enum.Material.Snow,Enum.PartType.Ball)
+                scenePart("BonecoNeveCabeca",Vector3.new(3.5,3.5,3.5),side*44,6.5,z+4,Color3.fromRGB(247,250,250),Enum.Material.Snow,Enum.PartType.Ball)
+                scenePart("CristalNeve",Vector3.new(4,8,4),side*61,4,z-8,Color3.fromRGB(133,214,231),Enum.Material.Ice)
+            else
+                scenePart("BancoNeveArco",Vector3.new(14,3,19),outer,1.5,z+5,Color3.fromRGB(236,246,245),Enum.Material.Snow,Enum.PartType.Ball)
+                scenePart("PinheiroBaixoNeve",Vector3.new(8,9,8),side*43,4.5,z-5,Color3.fromRGB(77,137,125),Enum.Material.SmoothPlastic,Enum.PartType.Ball)
+                scenePart("PedraGeloNeve",Vector3.new(5,6,5),side*59,3,z-7,Color3.fromRGB(133,214,231),Enum.Material.Ice,Enum.PartType.Ball)
+                scenePart("EstalactiteNeve",Vector3.new(3,9,3),side*61,4.5,z+9,Color3.fromRGB(197,242,247),Enum.Material.Glass)
+            end
+        elseif biome.name == "VULCAO" then
+            -- O vulcão com cratera e lava permanece em todas as estações;
+            -- os acessórios ao redor é que alternam entre fumarola e escórias.
+            local volcanoX = side * 51
+            for layer, data in ipairs({{14,3.5},{10,7},{6,10}}) do
+                local diameter, centerY = data[1], data[2]
+                local rock = scenePart("CamadaMiniVulcao",Vector3.new(4,diameter,diameter),volcanoX,centerY,z,Color3.fromRGB(67+layer*4,55,54),Enum.Material.Slate,Enum.PartType.Cylinder)
+                rock.CFrame = CFrame.new(volcanoX,centerY,z) * CFrame.Angles(0,0,math.rad(90))
+            end
+            local crater = scenePart("CrateraMiniVulcao",Vector3.new(0.35,5,5),volcanoX,13.25,z,Color3.fromRGB(255,113,35),Enum.Material.Neon,Enum.PartType.Cylinder)
+            crater.CFrame = CFrame.new(volcanoX,13.25,z) * CFrame.Angles(0,0,math.rad(90))
+            local flowLayout = {{3.2,10.5,0},{4.7,7.5,-2.2},{6.6,4.5,2.2}}
+            for flow, data in ipairs(flowLayout) do
+                local fx, fy, fz = volcanoX+side*data[1], data[2], z+data[3]
+                local lava = scenePart("LavaEscorrendoMiniVulcao",Vector3.new(1.4,0.2,4),fx,fy,fz,Color3.fromRGB(255,111+flow*18,34),Enum.Material.Neon)
+                lava.CFrame = CFrame.new(fx,fy,fz) * CFrame.Angles(math.rad(18),0,math.rad(side*-8))
+            end
+            if variation == 2 then
+                scenePart("FendaLavaVulcao",Vector3.new(1.2,0.18,10),side*61,0.2,z+10,Color3.fromRGB(255,160,48),Enum.Material.Neon)
+                scenePart("FumarolaVulcao",Vector3.new(5,2,5),side*59,1,z+8,Color3.fromRGB(100,89,82),Enum.Material.Slate,Enum.PartType.Cylinder)
+                scenePart("BrilhoFumarolaVulcao",Vector3.new(2.5,0.16,2.5),side*59,2.1,z+8,Color3.fromRGB(255,132,39),Enum.Material.Neon)
+                scenePart("RochaVulcao",Vector3.new(9,6,8),side*42,3,z-10,Color3.fromRGB(67,55,54),Enum.Material.Slate,Enum.PartType.Ball)
+            else
+                scenePart("BombasVulcanicas",Vector3.new(4,4,4),side*60,2,z-8,Color3.fromRGB(55,48,47),Enum.Material.Slate,Enum.PartType.Ball)
+                scenePart("BrasaChaoVulcao",Vector3.new(2,2,2),side*60,4,z-8,Color3.fromRGB(255,124,39),Enum.Material.Neon,Enum.PartType.Ball)
+                scenePart("LagoLavaVulcao",Vector3.new(12,0.16,7),side*58,0.18,z+11,Color3.fromRGB(246,83,35),Enum.Material.Neon)
+                scenePart("RochaVulcaoPequena",Vector3.new(8,5,7),side*42,2.5,z+12,Color3.fromRGB(87,65,60),Enum.Material.Slate,Enum.PartType.Ball)
+            end
+        else
+            if variation == 2 then
+                scenePart("CristaisAbismoGrupoA",Vector3.new(3,9,3),side*44,4.5,z-5,Color3.fromRGB(175,105,244),Enum.Material.Neon)
+                scenePart("CristaisAbismoGrupoB",Vector3.new(4,13,4),side*52,6.5,z+3,Color3.fromRGB(72,221,232),Enum.Material.Glass)
+                scenePart("CristalAbismoGrupoC",Vector3.new(3,7,3),side*60,3.5,z+9,Color3.fromRGB(106,130,242),Enum.Material.Neon)
+            else
+                scenePart("ArcoCristalAbismo",Vector3.new(8,3,3),side*46,6,z-3,Color3.fromRGB(90,201,224),Enum.Material.Glass)
+                scenePart("CristalAbismoPilar",Vector3.new(4,12,4),side*59,6,z,Color3.fromRGB(106,130,242),Enum.Material.Neon)
+                scenePart("RunaAbismoPequena",Vector3.new(10,0.14,10),side*47,0.2,z+8,Color3.fromRGB(145,113,239),Enum.Material.Neon)
+                scenePart("PedraAbismo",Vector3.new(7,4,6),side*61,2,z+9,Color3.fromRGB(75,68,114),Enum.Material.Slate,Enum.PartType.Ball)
+            end
+        end
+    end
+    -- Um detalhe complementar diferente em cada estação impede blocos idênticos.
+    local accentX = side * 61
+    if biome.name == "FLORESTA" then
+        if variation == 1 then
+            scenePart("SamambaiaFloresta", Vector3.new(5, 3, 4), accentX, 1.5, z - 8, Color3.fromRGB(64, 133, 70), Enum.Material.Grass)
+        elseif variation == 2 then
+            scenePart("TocoFloresta", Vector3.new(5, 2.5, 5), accentX, 1.25, z + 8, Color3.fromRGB(124, 84, 52), Enum.Material.Wood, Enum.PartType.Cylinder)
+        else
+            scenePart("PedrasFloresta", Vector3.new(5, 2.5, 4), accentX, 1.25, z - 8, Color3.fromRGB(112, 130, 83), Enum.Material.Slate, Enum.PartType.Ball)
+        end
+    elseif biome.name == "LAGO" then
+        if variation == 1 then
+            scenePart("ConchaLago", Vector3.new(3, 1.2, 2), accentX, 0.7, z - 8, Color3.fromRGB(246, 220, 184), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+        elseif variation == 2 then
+            scenePart("PedraLagoLisa", Vector3.new(5, 2, 4), accentX, 1, z + 8, Color3.fromRGB(160, 190, 187), Enum.Material.Slate, Enum.PartType.Ball)
+        else
+            scenePart("JuncoLagoAlto", Vector3.new(0.7, 7, 0.7), accentX, 3.5, z - 8, Color3.fromRGB(77, 145, 100), Enum.Material.Grass)
+            scenePart("FlorJuncoLago", Vector3.new(2, 1.2, 2), accentX, 7, z - 8, Color3.fromRGB(246, 222, 126), nil, Enum.PartType.Ball)
+        end
+    elseif biome.name == "DESERTO" then
+        if variation == 1 then
+            scenePart("ArbustoSecoDeserto", Vector3.new(5, 3, 5), accentX, 1.5, z - 8, Color3.fromRGB(162, 127, 77), Enum.Material.Sand, Enum.PartType.Ball)
+        elseif variation == 2 then
+            scenePart("PedraVermelhaDeserto", Vector3.new(5, 3, 4), accentX, 1.5, z + 8, Color3.fromRGB(173, 112, 72), Enum.Material.Sandstone, Enum.PartType.Ball)
+        else
+            scenePart("FlorDoDeserto", Vector3.new(2.5, 2.5, 2.5), accentX, 1.3, z - 8, Color3.fromRGB(238, 173, 106), nil, Enum.PartType.Ball)
+        end
+    elseif biome.name == "SELVA" then
+        if variation == 1 then
+            scenePart("FolhaChaoSelva", Vector3.new(7, 1.1, 4), accentX, 0.8, z - 8, Color3.fromRGB(45, 139, 70), Enum.Material.Grass)
+        elseif variation == 2 then
+            scenePart("FlorOrquideaSelva", Vector3.new(3, 3, 3), accentX, 1.5, z + 8, Color3.fromRGB(178, 91, 208), nil, Enum.PartType.Ball)
+        else
+            scenePart("PedraMusgoSelva", Vector3.new(5, 3, 5), accentX, 1.5, z - 8, Color3.fromRGB(82, 120, 75), Enum.Material.Slate, Enum.PartType.Ball)
+        end
+    elseif biome.name == "NEVE" then
+        if variation == 1 then
+            scenePart("PinheiroBaixoNeve", Vector3.new(7, 8, 7), accentX, 4, z - 8, Color3.fromRGB(77, 137, 125), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+        elseif variation == 2 then
+            scenePart("BonecoNeveBase", Vector3.new(5, 5, 5), accentX, 2.5, z + 8, Color3.fromRGB(247, 250, 250), Enum.Material.Snow, Enum.PartType.Ball)
+            scenePart("BonecoNeveCabeca", Vector3.new(3.5, 3.5, 3.5), accentX, 6.5, z + 8, Color3.fromRGB(247, 250, 250), Enum.Material.Snow, Enum.PartType.Ball)
+        else
+            scenePart("PedraGeloNeve", Vector3.new(4, 5, 4), accentX, 2.5, z - 8, Color3.fromRGB(133, 214, 231), Enum.Material.Ice, Enum.PartType.Ball)
+        end
+    elseif biome.name == "VULCAO" then
+        if variation == 1 then
+            scenePart("FumarolaVulcao", Vector3.new(5, 2, 5), accentX, 1, z - 8, Color3.fromRGB(100, 89, 82), Enum.Material.Slate, Enum.PartType.Cylinder)
+            scenePart("BrilhoFumarolaVulcao", Vector3.new(2.5, 0.16, 2.5), accentX, 2.1, z - 8, Color3.fromRGB(255, 132, 39), Enum.Material.Neon)
+        elseif variation == 2 then
+            scenePart("EscoriaVulcao", Vector3.new(5, 3, 4), accentX, 1.5, z + 8, Color3.fromRGB(65, 54, 52), Enum.Material.Slate, Enum.PartType.Ball)
+        else
+            scenePart("BombasVulcanicas", Vector3.new(3, 3, 3), accentX, 1.5, z - 8, Color3.fromRGB(55, 48, 47), Enum.Material.Slate, Enum.PartType.Ball)
+            scenePart("BrasaChaoVulcao", Vector3.new(1.5, 1.5, 1.5), accentX, 3.5, z - 8, Color3.fromRGB(255, 124, 39), Enum.Material.Neon, Enum.PartType.Ball)
+        end
+    else -- ABISMO
+        if variation == 1 then
+            scenePart("ArcoCristalAbismo", Vector3.new(7, 3, 3), accentX, 6, z - 8, Color3.fromRGB(90, 201, 224), Enum.Material.Glass)
+        elseif variation == 2 then
+            scenePart("OrbesAbismo", Vector3.new(2.5, 2.5, 2.5), accentX, 3, z + 8, Color3.fromRGB(195, 145, 255), Enum.Material.Neon, Enum.PartType.Ball)
+        else
+            scenePart("RunaAbismoPequena", Vector3.new(6, 0.14, 6), accentX, 0.2, z - 8, Color3.fromRGB(145, 113, 239), Enum.Material.Neon)
+        end
     end
 end
 for _, biome in ipairs(biomes) do
@@ -220,7 +403,7 @@ for _, biome in ipairs(biomes) do
     for station = 1, stationCount do
         local z = startZ + (station - 0.5) * biome.length / stationCount
         for _, side in ipairs({-1, 1}) do
-            decorateBiome(biome, side, z)
+            decorateBiome(biome, side, z, station)
         end
     end
 end
