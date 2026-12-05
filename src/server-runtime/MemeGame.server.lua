@@ -45,34 +45,46 @@ end
 floorTiles(-WIDTH/2,-DEPTH/2,WIDTH/TILE,DEPTH/TILE,0,0)
 floorTiles(-CORRIDOR_WIDTH/2,DEPTH/2,CORRIDOR_WIDTH/TILE,CORRIDOR_LENGTH/TILE,(WIDTH-CORRIDOR_WIDTH)/2/TILE,DEPTH/TILE)
 -- Paredes de terra quadriculada; o fim do corredor nao tem parede.
-local function wall(horizontal, edge, length, start)
+local function wall(horizontal, edge, length, start, clipStart, clipEnd)
+    clipStart, clipEnd = clipStart or 0, clipEnd or 0
     for segment=0,length/TILE-1 do
-        local run=start+(segment+0.5)*TILE
+        local first=math.max(start+segment*TILE, start+clipStart)
+        local last=math.min(start+(segment+1)*TILE, start+length-clipEnd)
+        local run=(first+last)/2
+        local segmentLength=last-first
         for row=0,1 do
             local color=(segment+row)%2 == 0 and dirtA or dirtB
-            local size=horizontal and Vector3.new(TILE,8,WALL_THICKNESS) or Vector3.new(WALL_THICKNESS,8,TILE)
+            local size=horizontal and Vector3.new(segmentLength,8,WALL_THICKNESS) or Vector3.new(WALL_THICKNESS,8,segmentLength)
             local pos=horizontal and Vector3.new(run,(row+0.5)*8,edge) or Vector3.new(edge,(row+0.5)*8,run)
             makePart("CheckerDirtWall",size,pos,color,Enum.Material.SmoothPlastic,true)
         end
     end
 end
 wall(true,-DEPTH/2+WALL_THICKNESS/2,WIDTH,-WIDTH/2)
-wall(false,-WIDTH/2+WALL_THICKNESS/2,DEPTH,-DEPTH/2)
-wall(false,WIDTH/2-WALL_THICKNESS/2,DEPTH,-DEPTH/2)
+-- Laterais encaixadas entre as paredes, sem pecas sobrepostas nos cantos.
+wall(false,-WIDTH/2+WALL_THICKNESS/2,DEPTH,-DEPTH/2,WALL_THICKNESS,WALL_THICKNESS)
+wall(false,WIDTH/2-WALL_THICKNESS/2,DEPTH,-DEPTH/2,WALL_THICKNESS,WALL_THICKNESS)
 local shoulder=(WIDTH-CORRIDOR_WIDTH)/2
 wall(true,DEPTH/2-WALL_THICKNESS/2,shoulder,-WIDTH/2)
 wall(true,DEPTH/2-WALL_THICKNESS/2,shoulder,CORRIDOR_WIDTH/2)
 wall(false,-CORRIDOR_WIDTH/2+WALL_THICKNESS/2,CORRIDOR_LENGTH,DEPTH/2)
 wall(false,CORRIDOR_WIDTH/2-WALL_THICKNESS/2,CORRIDOR_LENGTH,DEPTH/2)
+-- Completa os dois cantos internos onde o corredor encontra a arena.
+for _, side in ipairs({-1,1}) do
+    for row=0,1 do
+        local color=row == 0 and dirtA or dirtB
+        makePart("CheckerDirtWall",Vector3.new(WALL_THICKNESS,8,WALL_THICKNESS),Vector3.new(side*(CORRIDOR_WIDTH/2-WALL_THICKNESS/2),(row+0.5)*8,DEPTH/2-WALL_THICKNESS/2),color,Enum.Material.SmoothPlastic,true)
+    end
+end
 local function edge(size,pos) makePart("BrightGreenPerimeterRim",size,pos,rim,Enum.Material.SmoothPlastic,true) end
 local y=16.5
 edge(Vector3.new(WIDTH+8,1,8),Vector3.new(0,y,-DEPTH/2))
-edge(Vector3.new(8,1,DEPTH),Vector3.new(-WIDTH/2,y,0))
-edge(Vector3.new(8,1,DEPTH),Vector3.new(WIDTH/2,y,0))
-edge(Vector3.new(shoulder,1,8),Vector3.new(-WIDTH/2+shoulder/2,y,DEPTH/2))
-edge(Vector3.new(shoulder,1,8),Vector3.new(WIDTH/2-shoulder/2,y,DEPTH/2))
-edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(-CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
-edge(Vector3.new(8,1,CORRIDOR_LENGTH),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2))
+edge(Vector3.new(8,1,DEPTH-8),Vector3.new(-WIDTH/2,y,0))
+edge(Vector3.new(8,1,DEPTH-8),Vector3.new(WIDTH/2,y,0))
+edge(Vector3.new(shoulder,1,8),Vector3.new(-WIDTH/2+shoulder/2-4,y,DEPTH/2))
+edge(Vector3.new(shoulder,1,8),Vector3.new(WIDTH/2-shoulder/2+4,y,DEPTH/2))
+edge(Vector3.new(8,1,CORRIDOR_LENGTH+4),Vector3.new(-CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2-2))
+edge(Vector3.new(8,1,CORRIDOR_LENGTH+4),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2-2))
 -- Oito bases com dez vagas e coletores individuais. Animais serao criados depois.
 -- Os modelos futuros ficam em ServerStorage/ModelosAnimais e definem o atributo
 -- numerico inteiro RendaPorSegundo no proprio modelo armazenado no servidor.
