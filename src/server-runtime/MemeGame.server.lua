@@ -440,13 +440,16 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local bases = {}
 local playerBases = {}
-local safeZone
-local theftByPlayer = {}
-local theftByModel = {}
-local addTheftPrompt
-local startTheft
-local rollbackTheft
-local cancelTheftsForPlayer
+local safeZone = { minX = -WIDTH/2, maxX = WIDTH/2, minZ = -DEPTH/2, maxZ = DEPTH/2 }
+local captureByPlayer = {}
+local captureByModel = {}
+local biomeAnimalStates = {}
+local updateAnimalRegistry
+local updateAnimalRegistryForAll
+local addBiomeCapturePrompt
+local startBiomeCapture
+local rollbackCapture
+local cancelCapturesForPlayer
 local function animalMessage(player, message)
     local gui = player:FindFirstChildOfClass("PlayerGui")
     if not gui then return end
@@ -548,7 +551,7 @@ local function setupAnimalSlot(slot, collector, baseNumber, slotNumber)
         end
         if slotState.occupied then return end
         if slotState.reservedBy then
-            animalMessage(player, "Esta vaga esta reservada durante um roubo em andamento.")
+            animalMessage(player, "Esta vaga esta reservada para uma entrega em andamento.")
             return
         end
         local character = player.Character
@@ -609,12 +612,11 @@ local function setupAnimalSlot(slot, collector, baseNumber, slotNumber)
         slotState.started = os.clock()
         slotState.label.Text = "$0"
         prompt.Enabled = false
-        if addTheftPrompt then addTheftPrompt(model, bases[baseNumber], slotState) end
         tool:Destroy()
         animalMessage(player, "Animal colocado na vaga!")
     end)
 end
--- Roubo temporario: o modelo original sai da vaga, mas fica reservado e nunca e clonado.
+-- Captura no bioma: o animal selvagem existente e montado e entregue na base do jogador.
 local function slotHasRoom(slotState)
     return slotState and not slotState.occupied and not slotState.reservedBy and not slotState.model
 end
@@ -674,73 +676,41 @@ local function clearMount(session)
     if model then model.PrimaryPart = session.previousPrimaryPart end
 end
 
-local function escrowAnimal(session)
-    local model = session.model
-    if not model then return false end
-    local folder = ServerStorage:FindFirstChild("AnimaisEmDevolucao")
-    if not folder then
-        folder = Instance.new("Folder")
-        folder.Name = "AnimaisEmDevolucao"
-        folder.Parent = ServerStorage
-    end
-    model.Name = "AnimalEmDevolucao"
-    model:SetAttribute("DonoUserId", session.originalOwner.UserId)
-    model:SetAttribute("AnimalId", session.animalId)
-    model:SetAttribute("RendaPorSegundo", session.rate)
-    model:SetAttribute("SegundosAcumulados", session.elapsedSeconds)
-    model:SetAttribute("EmTransito", false)
-    model.Parent = folder
-    warn("[RouboAnimal] Origem indisponivel; animal preservado em ServerStorage/AnimaisEmDevolucao")
-    return true
-end
-
-local function releaseSession(session)
+local function releaseCapture(session)
     if not session or not session.active then return false end
     session.active = false
-    if theftByPlayer[session.thief] == session then theftByPlayer[session.thief] = nil end
-    if theftByModel[session.model] == session then theftByModel[session.model] = nil end
+    if captureByPlayer[session.player] == session then captureByPlayer[session.player] = nil end
+    if captureByModel[session.model] == session then captureByModel[session.model] = nil end
     clearMount(session)
     return true
 end
 
-rollbackTheft = function(session, message)
-    if not releaseSession(session) then return end
+rollbackCapture = function(session, message)
+    if not releaseCapture(session) then return end
+    local destinationSlot = session.destinationSlot
+    if destinationSlot and destinationSlot.reservedBy == session then
+        destinationSlot.reservedBy = nil
+        if not destinationSlot.occupied then destinationSlot.label.Text = "$0" end
+    end
+    local state = session.biomeState
+    if state and state.model == session.model then state.capturedBy = nil end
     local model = session.model
-    local sourceSlot = session.sourceSlot
-    local sourceBase = session.sourceBase
-    if model and sourceSlot and sourceSlot.slot and sourceSlot.slot.Parent and sourceBase and sourceBase.part and sourceBase.part.Parent then
+    if model and model.Parent then
         local ok, err = pcall(function()
-            model.Name = "AnimalNaBase"
-            model:SetAttribute("DonoUserId", session.originalOwner.UserId)
+            model.Name = "AnimalNoBioma"
+            model:SetAttribute("DonoUserId", nil)
             model:SetAttribute("DonoOriginalUserId", nil)
             model:SetAttribute("AnimalId", session.animalId)
+            model:SetAttribute("Bioma", session.biome.name)
             model:SetAttribute("EmTransito", nil)
-            positionAnimalAtSlot(model, sourceSlot.slot)
             model.Parent = map
+            model:PivotTo(session.originPivot)
         end)
-        if ok then
-            sourceSlot.occupied = true
-            sourceSlot.model = model
-            sourceSlot.rate = session.rate
-            sourceSlot.started = os.clock() - session.elapsedSeconds
-            sourceSlot.reservedBy = nil
-            sourceSlot.prompt.Enabled = false
-            sourceSlot.label.Text = "$" .. tostring(session.rate * session.elapsedSeconds)
-            if session.prompt and session.prompt.Parent then session.prompt.Enabled = true end
-        else
-            warn("[RouboAnimal] Falha ao devolver a vaga original: " .. tostring(err))
-            escrowAnimal(session)
-            sourceSlot.reservedBy = nil
-            sourceSlot.prompt.Enabled = true
-        end
-    else
-        escrowAnimal(session)
-        if sourceSlot then
-            sourceSlot.reservedBy = nil
-            sourceSlot.prompt.Enabled = true
-        end
+        if not ok then warn("[CapturaBioma] Nao foi possivel restaurar a posicao do animal: " .. tostring(err)) end
     end
-    if message and session.thief and session.thief.Parent == Players then animalMessage(session.thief, message) end
+    if session.prompt and session.prompt.Parent then session.prompt.Enabled = true end
+    if message and session.player and session.player.Parent == Players then animalMessage(session.player, message) end
+    if session.player then task.defer(function() if updateAnimalRegistry then updateAnimalRegistry(session.player) end end) end
 end
 
 local function makeRideable(session)
@@ -768,7 +738,7 @@ local function makeRideable(session)
             item.CanQuery = false
             if item ~= root then
                 local weld = Instance.new("WeldConstraint")
-                weld.Name = "VinculoMontariaRoubo"
+                weld.Name = "VinculoMontariaBioma"
                 weld.Part0 = root
                 weld.Part1 = item
                 weld.Parent = root
@@ -777,7 +747,6 @@ local function makeRideable(session)
         end
     end
     local box, size = model:GetBoundingBox()
-    -- Os animais decorativos sao nao-colisiveis quando guardados; a montaria precisa de uma base fisica para nao atravessar o chao.
     local mountFloor = Instance.new("Part")
     mountFloor.Name = "BaseFisicaMontaria"
     mountFloor.Size = Vector3.new(math.clamp(size.X, 2, 8), 1, math.clamp(size.Z, 2, 8))
@@ -798,7 +767,7 @@ local function makeRideable(session)
     table.insert(session.mountWelds, floorWeld)
     session.mountFloor = mountFloor
     local seat = Instance.new("VehicleSeat")
-    seat.Name = "MontariaRoubo"
+    seat.Name = "MontariaBioma"
     seat.Size = Vector3.new(2, 1, 2)
     seat.Transparency = 1
     seat.CanCollide = false
@@ -808,7 +777,7 @@ local function makeRideable(session)
     seat.CFrame = box * CFrame.new(0, size.Y / 2 + 1.5, 0)
     seat.Parent = model
     local seatWeld = Instance.new("WeldConstraint")
-    seatWeld.Name = "VinculoAssentoRoubo"
+    seatWeld.Name = "VinculoAssentoBioma"
     seatWeld.Part0 = root
     seatWeld.Part1 = seat
     seatWeld.Parent = root
@@ -820,7 +789,6 @@ local function makeRideable(session)
         task.wait(0.1)
     end
     assert(seat.Occupant == session.humanoid, "Jogador nao conseguiu montar")
-    -- Sit cria o vinculo com o personagem; force a autoridade do servidor no assembly ja combinado.
     local ownershipOk, networkOwner = pcall(function()
         seat:SetNetworkOwner(nil)
         return seat:GetNetworkOwner()
@@ -828,7 +796,25 @@ local function makeRideable(session)
     assert(ownershipOk and networkOwner == nil, "Servidor nao conseguiu controlar a montaria")
 end
 
-addTheftPrompt = function(model, sourceBase, sourceSlot)
+local function inBiome(position, biome)
+    return position.X >= -CORRIDOR_WIDTH/2 and position.X <= CORRIDOR_WIDTH/2
+        and position.Z >= biome.startZ and position.Z <= biome.startZ + biome.length
+end
+
+local function inSafeZone(position)
+    return position.X >= safeZone.minX and position.X <= safeZone.maxX
+        and position.Z >= safeZone.minZ and position.Z <= safeZone.maxZ
+end
+
+-- Mantem a montaria dentro da arena e do corredor; sair do mapa nao pode prender reservas.
+local function inCaptureRoute(position)
+    if position.Y < -8 or position.Y > 80 then return false end
+    if position.Z < DEPTH / 2 then return inSafeZone(position) end
+    return position.Z <= DEPTH / 2 + CORRIDOR_LENGTH
+        and math.abs(position.X) <= CORRIDOR_WIDTH / 2
+end
+
+addBiomeCapturePrompt = function(model, state)
     local root = model.PrimaryPart
     if not root or not root:IsA("BasePart") then
         for _, item in ipairs(model:GetDescendants()) do
@@ -837,34 +823,37 @@ addTheftPrompt = function(model, sourceBase, sourceSlot)
     end
     if not root then return end
     local prompt = Instance.new("ProximityPrompt")
-    prompt.Name = "PromptRoubarAnimal"
-    prompt.ActionText = "Roubar e montar"
-    prompt.ObjectText = tostring(model:GetAttribute("AnimalId") or "Animal")
+    prompt.Name = "PromptMontarAnimalBioma"
+    prompt.ActionText = "Montar e capturar"
+    prompt.ObjectText = state.animalId
     prompt.KeyboardKeyCode = Enum.KeyCode.E
+    prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
     prompt.HoldDuration = 1
     prompt.MaxActivationDistance = 10
     prompt.RequiresLineOfSight = false
     prompt.Parent = root
-    prompt.Triggered:Connect(function(player) startTheft(player, model, sourceBase, sourceSlot, prompt) end)
+    state.prompt = prompt
+    prompt.Triggered:Connect(function(player) startBiomeCapture(player, model, state, prompt) end)
 end
 
-startTheft = function(player, model, sourceBase, sourceSlot, prompt)
+startBiomeCapture = function(player, model, state, prompt)
     if not player or player.Parent ~= Players or not model or model.Parent ~= map then return end
-    if theftByPlayer[player] or theftByModel[model] then
-        animalMessage(player, "Voce ja esta em um roubo.")
+    if captureByPlayer[player] or captureByModel[model] then
+        animalMessage(player, "Voce ja esta conduzindo um animal.")
         return
     end
-    if not sourceBase or sourceBase.owner == player or not sourceBase.owner or not sourceSlot.occupied or sourceSlot.model ~= model or sourceSlot.reservedBy then
-        animalMessage(player, "Esse animal nao pode ser roubado agora.")
+    if not state or state.model ~= model or state.capturedBy or biomeAnimalStates[model] ~= state then
+        animalMessage(player, "Este animal nao esta disponivel para captura.")
         return
     end
     local destinationBase = playerBases[player]
     if not destinationBase or destinationBase.owner ~= player then
-        animalMessage(player, "Voce precisa ter uma base para guardar o animal.")
+        animalMessage(player, "Voce precisa de uma base para guardar o animal.")
         return
     end
-    if not findFreeSlot(destinationBase) then
-        animalMessage(player, "Sua base precisa ter uma vaga livre para concluir o roubo.")
+    local destinationSlot = findFreeSlot(destinationBase)
+    if not destinationSlot then
+        animalMessage(player, "Sua base precisa ter uma vaga livre antes da captura.")
         return
     end
     local character = player.Character
@@ -874,75 +863,86 @@ startTheft = function(player, model, sourceBase, sourceSlot, prompt)
     if not animalRoot then
         for _, item in ipairs(model:GetDescendants()) do if item:IsA("BasePart") then animalRoot = item break end end
     end
-    if not root or not humanoid or humanoid.Health <= 0 or not animalRoot or (root.Position - animalRoot.Position).Magnitude > 12 then return end
-    local animalId = model:GetAttribute("AnimalId")
+    if not root or not humanoid or humanoid.Health <= 0 or not animalRoot
+        or (root.Position - animalRoot.Position).Magnitude > 12 or not inBiome(root.Position, state.biome)
+        or not inBiome(animalRoot.Position, state.biome) then return end
+    local animalId = state.animalId
     if type(animalId) ~= "string" or animalId == "" then return end
-    local elapsedSeconds = sourceSlot.rate > 0 and math.floor(math.max(0, os.clock() - sourceSlot.started)) or 0
+    local rate = state.rate or 0
     local session = {
-        active = true, thief = player, originalOwner = sourceBase.owner,
-        sourceBase = sourceBase, sourceSlot = sourceSlot, destinationBase = destinationBase,
-        model = model, prompt = prompt, animalId = animalId, rate = sourceSlot.rate,
-        elapsedSeconds = elapsedSeconds, character = character, humanoid = humanoid,
+        active = true, player = player, biomeState = state, biome = state.biome,
+        destinationBase = destinationBase, destinationSlot = destinationSlot,
+        model = model, prompt = prompt, animalId = animalId, rate = rate,
+        elapsedSeconds = 0, originPivot = model:GetPivot(), character = character, humanoid = humanoid,
+        startedAt = os.clock(),
     }
-    theftByPlayer[player] = session
-    theftByModel[model] = session
-    sourceSlot.occupied = false
-    sourceSlot.model = nil
-    sourceSlot.rate = 0
-    sourceSlot.started = 0
-    sourceSlot.reservedBy = session
-    sourceSlot.label.Text = "EM TRANSITO"
-    sourceSlot.prompt.Enabled = true
+    -- Reserva-se a vaga antes de qualquer espera; duas capturas nao podem disputar a mesma vaga.
+    captureByPlayer[player] = session
+    captureByModel[model] = session
+    state.capturedBy = session
+    destinationSlot.reservedBy = session
+    destinationSlot.label.Text = "RESERVADA"
     prompt.Enabled = false
+    updateAnimalRegistryForAll()
     model:SetAttribute("EmTransito", true)
-    model:SetAttribute("DonoOriginalUserId", sourceBase.owner.UserId)
+    model:SetAttribute("DonoUserId", player.UserId)
     local ok, err = pcall(function() makeRideable(session) end)
     if not ok then
-        rollbackTheft(session, "Nao foi possivel montar; o animal voltou para a vaga original.")
-        warn("[RouboAnimal] Falha ao preparar montaria: " .. tostring(err))
+        rollbackCapture(session, "Nao foi possivel montar; o animal voltou ao bioma.")
+        warn("[CapturaBioma] Falha ao preparar montaria: " .. tostring(err))
         return
     end
-    animalMessage(player, "Leve o animal montado ate a zona segura!")
+    animalMessage(player, "Leve o animal montado para qualquer ponto da area das bases!")
     session.mountConnections = {}
     table.insert(session.mountConnections, humanoid.Died:Connect(function()
-        rollbackTheft(session, "Voce morreu; o animal voltou para a vaga original.")
+        rollbackCapture(session, "Voce morreu; o animal voltou ao bioma.")
     end))
     table.insert(session.mountConnections, player.CharacterRemoving:Connect(function(removing)
-        if removing == character then rollbackTheft(session, "Montaria encerrada; o animal voltou para a vaga original.") end
+        if removing == character then rollbackCapture(session, "Montaria encerrada; o animal voltou ao bioma.") end
     end))
     table.insert(session.mountConnections, session.mountSeat:GetPropertyChangedSignal("Occupant"):Connect(function()
         task.delay(0.25, function()
             if session.active and (not session.mountSeat or session.mountSeat.Occupant ~= humanoid) then
-                rollbackTheft(session, "Voce desmontou; o animal voltou para a vaga original.")
+                rollbackCapture(session, "Voce desmontou; o animal voltou ao bioma.")
             end
         end)
     end))
     session.rideConnection = RunService.Heartbeat:Connect(function(deltaTime)
         if not session.active then return end
-        if not model.Parent or model.Parent ~= map or not session.mountSeat or not session.mountSeat.Parent then
-            rollbackTheft(session, "A montaria foi perdida; o animal voltou para a vaga original.")
+        if player.Parent ~= Players or player.Character ~= character or not model.Parent or model.Parent ~= map
+            or not session.mountSeat or not session.mountSeat.Parent then
+            rollbackCapture(session, "A montaria foi perdida; o animal voltou ao bioma.")
             return
         end
-        if sourceBase.owner ~= session.originalOwner or sourceSlot.reservedBy ~= session
+        if destinationSlot.reservedBy ~= session or destinationSlot.occupied
             or playerBases[player] ~= destinationBase or destinationBase.owner ~= player then
-            rollbackTheft(session, "Uma base ficou indisponivel; o animal voltou para a vaga original.")
+            rollbackCapture(session, "A vaga deixou de estar disponivel; o animal voltou ao bioma.")
             return
         end
         if session.mountSeat.Occupant ~= humanoid then
-            rollbackTheft(session, "Voce desmontou; o animal voltou para a vaga original.")
+            rollbackCapture(session, "Voce desmontou; o animal voltou ao bioma.")
             return
         end
         local currentPosition = model:GetPivot().Position
         local previousPosition = session.lastRidePosition or currentPosition
-        local maxRideStep = 20 * math.min(deltaTime, 0.1) + 6
+        local stepTime = math.min(deltaTime, 0.1)
+        local maxRideStep = 20 * stepTime + 6
         if (currentPosition - previousPosition).Magnitude > maxRideStep then
-            rollbackTheft(session, "Movimento invalido detectado; o animal voltou para a origem.")
+            rollbackCapture(session, "Movimento invalido detectado; o animal voltou ao bioma.")
             return
         end
         session.lastRidePosition = currentPosition
-        local riderRoot = character and character:FindFirstChild("HumanoidRootPart")
+        local riderRoot = character:FindFirstChild("HumanoidRootPart")
         if not riderRoot or (riderRoot.Position - session.mountSeat.Position).Magnitude > 12 then
-            rollbackTheft(session, "Voce se afastou da montaria; o animal voltou para a origem.")
+            rollbackCapture(session, "Voce se afastou da montaria; o animal voltou ao bioma.")
+            return
+        end
+        if os.clock() - session.startedAt > 300 then
+            rollbackCapture(session, "O prazo da captura terminou; o animal voltou ao bioma.")
+            return
+        end
+        if not inCaptureRoute(currentPosition) or not inCaptureRoute(riderRoot.Position) then
+            rollbackCapture(session, "Voce saiu da rota; o animal voltou ao bioma.")
             return
         end
         local throttle = session.mountSeat.ThrottleFloat
@@ -951,64 +951,211 @@ startTheft = function(player, model, sourceBase, sourceSlot, prompt)
             local pivot = model:GetPivot()
             local direction = Vector3.new(pivot.LookVector.X, 0, pivot.LookVector.Z)
             if direction.Magnitude > 0.001 then direction = direction.Unit else direction = Vector3.new(0, 0, -1) end
-            local nextPosition = pivot.Position + direction * throttle * 20 * math.min(deltaTime, 0.1)
-            local yaw = math.atan2(-pivot.LookVector.X, -pivot.LookVector.Z) + steer * 1.8 * math.min(deltaTime, 0.1)
+            local nextPosition = pivot.Position + direction * throttle * 20 * stepTime
+            local yaw = math.atan2(-pivot.LookVector.X, -pivot.LookVector.Z) + steer * 1.8 * stepTime
             model:PivotTo(CFrame.new(nextPosition) * CFrame.Angles(0, yaw, 0))
         end
-        local position = model:GetPivot().Position
-        if riderRoot and safeZone
-            and math.abs(position.X - safeZone.Position.X) <= safeZone.Size.X / 2
-            and math.abs(position.Z - safeZone.Position.Z) <= safeZone.Size.Z / 2
-            and math.abs(riderRoot.Position.X - safeZone.Position.X) <= safeZone.Size.X / 2 + 4
-            and math.abs(riderRoot.Position.Z - safeZone.Position.Z) <= safeZone.Size.Z / 2 + 4 then
-            local targetSlot = findFreeSlot(destinationBase)
-            if not targetSlot then
-                rollbackTheft(session, "Nao ha vaga livre na sua base; o animal voltou para a origem.")
+        if inSafeZone(model:GetPivot().Position) and inSafeZone(riderRoot.Position) then
+            if destinationSlot.reservedBy ~= session or destinationSlot.occupied or destinationSlot.model then
+                rollbackCapture(session, "Nao ha mais vaga livre; o animal voltou ao bioma.")
                 return
             end
-            local targetPrompt = session.prompt
-            clearMount(session)
             local success, deliveryError = pcall(function()
+                clearMount(session)
                 model.Name = "AnimalNaBase"
                 model:SetAttribute("DonoUserId", player.UserId)
                 model:SetAttribute("DonoOriginalUserId", nil)
                 model:SetAttribute("AnimalId", animalId)
+                model:SetAttribute("Bioma", nil)
                 model:SetAttribute("EmTransito", nil)
-                positionAnimalAtSlot(model, targetSlot.slot)
+                positionAnimalAtSlot(model, destinationSlot.slot)
                 model.Parent = map
             end)
             if not success then
-                warn("[RouboAnimal] Entrega falhou: " .. tostring(deliveryError))
-                rollbackTheft(session, "Entrega falhou; o animal voltou para a vaga original.")
+                warn("[CapturaBioma] Entrega falhou: " .. tostring(deliveryError))
+                rollbackCapture(session, "Entrega falhou; o animal voltou ao bioma.")
                 return
             end
-            if releaseSession(session) then
-                if targetPrompt and targetPrompt.Parent then targetPrompt:Destroy() end
-                sourceSlot.reservedBy = nil
-                sourceSlot.prompt.Enabled = true
-                sourceSlot.label.Text = "$0"
-                targetSlot.occupied = true
-                targetSlot.model = model
-                targetSlot.rate = session.rate
-                targetSlot.started = os.clock() - session.elapsedSeconds
-                targetSlot.reservedBy = nil
-                targetSlot.label.Text = "$" .. tostring(session.rate * session.elapsedSeconds)
-                targetSlot.prompt.Enabled = false
-                addTheftPrompt(model, destinationBase, targetSlot)
+            if releaseCapture(session) then
+                if prompt and prompt.Parent then prompt:Destroy() end
+                destinationSlot.reservedBy = nil
+                destinationSlot.occupied = true
+                destinationSlot.model = model
+                destinationSlot.rate = rate
+                destinationSlot.started = os.clock()
+                destinationSlot.label.Text = "$0"
+                destinationSlot.prompt.Enabled = false
+                biomeAnimalStates[model] = nil
                 animalMessage(player, "Animal entregue na sua base!")
+                updateAnimalRegistryForAll()
             end
         end
     end)
 end
 
-cancelTheftsForPlayer = function(player)
-    local pending = {}
-    for _, session in pairs(theftByPlayer) do
-        if session.thief == player or session.originalOwner == player then table.insert(pending, session) end
+cancelCapturesForPlayer = function(player)
+    local session = captureByPlayer[player]
+    if session then rollbackCapture(session, "Voce saiu; o animal voltou ao bioma.") end
+end
+
+-- Registro e geração usam somente Models realmente presentes em ServerStorage/ModelosAnimais.
+local registryStatus = "Procurando modelos de animais..."
+local function registryLines()
+    local entries = {}
+    for _, state in pairs(biomeAnimalStates) do
+        local status = state.capturedBy and " (em captura)" or ""
+        table.insert(entries, state.animalId .. " — " .. state.biome.name .. status)
     end
-    for _, session in ipairs(pending) do
-        rollbackTheft(session, session.thief == player and "Voce saiu; o animal voltou para a vaga original." or nil)
+    table.sort(entries)
+    if #entries == 0 then return registryStatus end
+    return table.concat(entries, "\n")
+end
+
+updateAnimalRegistry = function(player)
+    local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return end
+    local screen = playerGui:FindFirstChild("RegistroAnimaisBiomas")
+    if not screen then
+        screen = Instance.new("ScreenGui")
+        screen.Name = "RegistroAnimaisBiomas"
+        screen.ResetOnSpawn = false
+        screen.DisplayOrder = 5
+        local frame = Instance.new("Frame")
+        frame.Name = "Painel"
+        frame.Size = UDim2.new(0, 250, 0, 150)
+        frame.Position = UDim2.new(0, 12, 0, 12)
+        frame.BackgroundColor3 = Color3.fromRGB(35, 42, 48)
+        frame.BackgroundTransparency = 0.18
+        frame.BorderSizePixel = 0
+        frame.Parent = screen
+        local title = Instance.new("TextLabel")
+        title.Name = "Titulo"
+        title.Size = UDim2.new(1, -12, 0, 28)
+        title.Position = UDim2.new(0, 6, 0, 4)
+        title.BackgroundTransparency = 1
+        title.Text = "REGISTRO DOS BIOMAS"
+        title.TextColor3 = Color3.fromRGB(255, 255, 255)
+        title.TextScaled = true
+        title.Font = Enum.Font.GothamBold
+        title.Parent = frame
+        local list = Instance.new("TextLabel")
+        list.Name = "Animais"
+        list.Size = UDim2.new(1, -12, 1, -38)
+        list.Position = UDim2.new(0, 6, 0, 34)
+        list.BackgroundTransparency = 1
+        list.TextColor3 = Color3.fromRGB(230, 240, 230)
+        list.TextSize = 14
+        list.TextWrapped = true
+        list.TextXAlignment = Enum.TextXAlignment.Left
+        list.TextYAlignment = Enum.TextYAlignment.Top
+        list.Font = Enum.Font.Gotham
+        list.Parent = frame
+        screen.Parent = playerGui
     end
+    local frame = screen:FindFirstChild("Painel")
+    local list = frame and frame:FindFirstChild("Animais")
+    if list then list.Text = registryLines() end
+end
+
+updateAnimalRegistryForAll = function()
+    for _, player in ipairs(Players:GetPlayers()) do updateAnimalRegistry(player) end
+end
+
+local function createBiomeAnimals()
+    local folder = ServerStorage:FindFirstChild("ModelosAnimais")
+    if not folder or not folder:IsA("Folder") then
+        registryStatus = "ModelosAnimais nao existe no ServerStorage."
+        warn("[CapturaBioma] Sem ServerStorage/ModelosAnimais; nenhum animal foi inventado ou gerado.")
+        updateAnimalRegistryForAll()
+        return
+    end
+    local templates = {}
+    for _, child in ipairs(folder:GetChildren()) do
+        if child:IsA("Model") then table.insert(templates, child) end
+    end
+    table.sort(templates, function(a, b) return a.Name < b.Name end)
+    if #templates == 0 then
+        registryStatus = "Nenhum Model de animal configurado."
+        warn("[CapturaBioma] ModelosAnimais esta vazio; nenhum animal foi gerado.")
+        updateAnimalRegistryForAll()
+        return
+    end
+    local perBiome = {}
+    for _, biome in ipairs(biomes) do perBiome[biome.name] = 0 end
+    local generated = 0
+    for index, template in ipairs(templates) do
+        local biomeName = template:GetAttribute("Bioma")
+        local targetBiomes = {}
+        if biomeName ~= nil then
+            if type(biomeName) == "string" then
+                for _, biome in ipairs(biomes) do
+                    if biome.name == string.upper(biomeName) then table.insert(targetBiomes, biome) end
+                end
+            end
+            if #targetBiomes == 0 then
+                warn("[CapturaBioma] Modelo " .. template.Name .. " ignorado: atributo Bioma invalido.")
+            end
+        else
+            -- Sem atributo Bioma, distribui os modelos existentes em rodizio, sem presumir especies.
+            targetBiomes[1] = biomes[((index - 1) % #biomes) + 1]
+        end
+        for _, biome in ipairs(targetBiomes) do
+            if template.Archivable then
+                local model
+                local ok, err = pcall(function()
+                    model = template:Clone()
+                    assert(model, "Modelo nao pode ser clonado")
+                    local hasPart = false
+                    for _, item in ipairs(model:GetDescendants()) do
+                        if item:IsA("BasePart") then
+                            hasPart = true
+                            item.Anchored = true
+                            item.CanCollide = false
+                            item.CanTouch = false
+                            item.CanQuery = false
+                        elseif item:IsA("LuaSourceContainer") or item:IsA("ProximityPrompt") then
+                            item:Destroy()
+                        end
+                    end
+                    assert(hasPart, "Modelo nao contem partes")
+                    local _, size = model:GetBoundingBox()
+                    assert(size.X <= 16 and size.Z <= 18 and size.Y <= 18, "Modelo excede o tamanho de vaga")
+                    local rawId = template:GetAttribute("AnimalId")
+                    local animalId = type(rawId) == "string" and rawId or template.Name
+                    assert(animalId ~= "" and #animalId <= 64, "AnimalId invalido")
+                    model.Name = "AnimalNoBioma"
+                    model:SetAttribute("AnimalId", animalId)
+                    model:SetAttribute("Bioma", biome.name)
+                    model:SetAttribute("DonoUserId", nil)
+                    model:SetAttribute("DonoOriginalUserId", nil)
+                    model:SetAttribute("EmTransito", nil)
+                    local rate = template:GetAttribute("RendaPorSegundo")
+                    if type(rate) ~= "number" or rate ~= rate or rate < 0 or rate > 1000000 or rate % 1 ~= 0 then rate = 0 end
+                    local ordinal = perBiome[biome.name]
+                    perBiome[biome.name] = ordinal + 1
+                    local x = ((ordinal % 5) - 2) * 14
+                    local zRange = math.max(1, biome.length - 40)
+                    local z = biome.startZ + 20 + ((ordinal * 37) % zRange)
+                    local box, bounds = model:GetBoundingBox()
+                    model:PivotTo(model:GetPivot() + Vector3.new(x - box.Position.X, 0.14 + bounds.Y/2 - box.Position.Y, z - box.Position.Z))
+                    model.Parent = map
+                    local state = { model = model, biome = biome, animalId = animalId, rate = rate }
+                    biomeAnimalStates[model] = state
+                    addBiomeCapturePrompt(model, state)
+                    generated = generated + 1
+                end)
+                if not ok then
+                    if model and model.Parent then model:Destroy() end
+                    warn("[CapturaBioma] Modelo " .. template.Name .. " nao foi gerado: " .. tostring(err))
+                end
+            else
+                warn("[CapturaBioma] Modelo " .. template.Name .. " ignorado: Archivable desativado.")
+            end
+        end
+    end
+    registryStatus = generated > 0 and "Animais disponiveis nos biomas:" or "Nenhum modelo valido para gerar animais."
+    print("[CapturaBioma] Animais gerados a partir de modelos configurados: " .. tostring(generated))
+    updateAnimalRegistryForAll()
 end
 
 -- Frente de 68 studs; cinco vagas em cada lado, como na imagem de referencia.
@@ -1118,9 +1265,8 @@ for row, z in ipairs(BASE_POSITIONS_Z) do
     makeAnimalBase(row, -BASE_SIDE_OFFSET, z)
     makeAnimalBase(row + #BASE_POSITIONS_Z, BASE_SIDE_OFFSET, z)
 end
--- Zona de entrega no vao entre a entrada do corredor e as fileiras de bases.
-safeZone = makePart("ZonaSeguraRoubo", Vector3.new(48, 0.16, 24), Vector3.new(0, 0.17, 220), Color3.fromRGB(54, 211, 43), Enum.Material.Neon, false)
-surfaceText(safeZone, Enum.NormalId.Top, "TextoZonaSeguraRoubo", "ZONA SEGURA", Color3.fromRGB(255, 255, 255))
+-- A zona segura e toda a arena que contem as bases, nao apenas a faixa da entrada.
+-- Limites logicos: X [-150,150], Z [-240,240]; a captura entrega ao entrar em qualquer ponto.
 -- Mostra o valor pendente de cada animal no seu proprio quadrado verde.
 task.spawn(function()
     while map.Parent do
@@ -1156,7 +1302,7 @@ local function assignBase(player)
 end
 Players.PlayerAdded:Connect(assignBase)
 Players.PlayerRemoving:Connect(function(player)
-    if cancelTheftsForPlayer then cancelTheftsForPlayer(player) end
+    if cancelCapturesForPlayer then cancelCapturesForPlayer(player) end
     local state = playerBases[player]
     if state then
         state.owner = nil
@@ -1181,6 +1327,21 @@ Players.PlayerRemoving:Connect(function(player)
     end
 end)
 for _, player in ipairs(Players:GetPlayers()) do assignBase(player) end
+
+-- Spawna apenas modelos realmente configurados em ServerStorage e atualiza o registro touch-friendly.
+createBiomeAnimals()
+Players.PlayerAdded:Connect(function(player)
+    task.spawn(function()
+        local playerGui = player:WaitForChild("PlayerGui", 8)
+        if playerGui and player.Parent == Players then updateAnimalRegistry(player) end
+    end)
+end)
+for _, player in ipairs(Players:GetPlayers()) do
+    task.spawn(function()
+        local playerGui = player:WaitForChild("PlayerGui", 8)
+        if playerGui and player.Parent == Players then updateAnimalRegistry(player) end
+    end)
+end
 
 -- Duas esteiras mais compactas entre o fundo e a entrada do corredor.
 -- A superficie ancorada transporta por atrito; as setas sao animadas no cliente.
