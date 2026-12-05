@@ -296,10 +296,11 @@ local function makeAnimalBase(number, x, z)
             pillar.BackSurface = Enum.SurfaceType.Studs
         end
     end
+    -- As muretas terminam junto aos pilares, sem ficarem dentro deles.
     for _, side in ipairs({-1, 1}) do
-        makePart("MuretaLateralBase", Vector3.new(BASE_WIDTH, 3, 2), Vector3.new(x, 2.065, z + side * (BASE_LENGTH/2 - 1)), dark, Enum.Material.SmoothPlastic, true)
+        makePart("MuretaLateralBase", Vector3.new(BASE_WIDTH - 6, 3, 2), Vector3.new(x, 2.065, z + side * (BASE_LENGTH/2 - 1)), dark, Enum.Material.SmoothPlastic, true)
     end
-    makePart("MuretaFundoBase", Vector3.new(2, 3, BASE_LENGTH), Vector3.new(x - inside * (BASE_WIDTH/2 - 1), 2.065, z), dark, Enum.Material.SmoothPlastic, true)
+    makePart("MuretaFundoBase", Vector3.new(2, 3, BASE_LENGTH - 6), Vector3.new(x - inside * (BASE_WIDTH/2 - 1), 2.065, z), dark, Enum.Material.SmoothPlastic, true)
     -- Placa e moldura à frente da borda do teto, sem cobrir o nome ou a foto.
     local roofFront = BASE_WIDTH/2 + 2
     makePart("MolduraPlacaBase", Vector3.new(1.8, 8, 46), Vector3.new(x + inside * (roofFront + 0.9), 22.8, z), Color3.fromRGB(187, 132, 101), Enum.Material.WoodPlanks, false)
@@ -316,12 +317,6 @@ local function makeAnimalBase(number, x, z)
     portrait.Parent = sign
     sign.Enabled = false
     state.sign, state.label, state.portrait = sign, label, portrait
-    local lamp = makePart("LuzDecorativaBase", Vector3.new(1.5, 1, 1.5), Vector3.new(x - inside * 35, 2, z), Color3.fromRGB(255, 205, 55), Enum.Material.Neon, false)
-    local light = Instance.new("PointLight")
-    light.Color = Color3.fromRGB(255, 186, 50)
-    light.Range = 16
-    light.Brightness = 1.5
-    light.Parent = lamp
     -- Decoracao sem evento, prompt, script ou deteccao de toque.
     local zone = makePart("ZonaExternaDecorativa", Vector3.new(14, 0.12, 24), Vector3.new(x + inside * (BASE_WIDTH/2 + 7), 0.22, z), green, Enum.Material.SmoothPlastic, false)
     surfaceText(zone, Enum.NormalId.Top, "TextoZonaExterna", "COLLECT\nZONE", Color3.fromRGB(255, 255, 255))
