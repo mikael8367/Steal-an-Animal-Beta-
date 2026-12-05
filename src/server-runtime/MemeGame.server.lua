@@ -29,7 +29,8 @@ local grassA, grassB = Color3.fromRGB(159,218,88), Color3.fromRGB(171,228,99)
 local dirtA, dirtB = Color3.fromRGB(153,92,53), Color3.fromRGB(174,107,63)
 local rim = Color3.fromRGB(54,211,43)
 local WIDTH, DEPTH, TILE = 300, 480, 20
-local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 140, 240
+-- Sete biomas em sequencia depois da area segura, cada um com 160 studs.
+local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 140, 1120
 local WALL_HEIGHT, WALL_THICKNESS = 16, 3
 -- Piso continuo, na mesma altura e com a mesma textura quadriculada.
 makePart("ArenaFoundation", Vector3.new(WIDTH,4,DEPTH), Vector3.new(0,-2,0), dirtA, Enum.Material.Ground, true)
@@ -43,7 +44,26 @@ local function floorTiles(xStart, zStart, nx, nz, colorXOffset, colorZOffset)
     end
 end
 floorTiles(-WIDTH/2,-DEPTH/2,WIDTH/TILE,DEPTH/TILE,0,0)
-floorTiles(-CORRIDOR_WIDTH/2,DEPTH/2,CORRIDOR_WIDTH/TILE,CORRIDOR_LENGTH/TILE,(WIDTH-CORRIDOR_WIDTH)/2/TILE,DEPTH/TILE)
+-- Uma faixa continua com sete regioes tematicas, apenas decorativas.
+local biomes = {
+    {name="FLORESTA", a=Color3.fromRGB(103,180,79), b=Color3.fromRGB(126,199,93), accent=Color3.fromRGB(50,125,59), kind="tree"},
+    {name="LAGO", a=Color3.fromRGB(94,177,194), b=Color3.fromRGB(126,199,205), accent=Color3.fromRGB(58,135,165), kind="lake"},
+    {name="DESERTO", a=Color3.fromRGB(226,192,122), b=Color3.fromRGB(239,208,143), accent=Color3.fromRGB(190,133,71), kind="cactus"},
+    {name="SELVA", a=Color3.fromRGB(70,152,79), b=Color3.fromRGB(89,175,91), accent=Color3.fromRGB(35,105,67), kind="tree"},
+    {name="NEVE", a=Color3.fromRGB(214,237,239), b=Color3.fromRGB(236,246,245), accent=Color3.fromRGB(112,183,206), kind="ice"},
+    {name="VULCAO", a=Color3.fromRGB(95,78,76), b=Color3.fromRGB(120,89,79), accent=Color3.fromRGB(226,93,45), kind="rock"},
+    {name="ABISMO", a=Color3.fromRGB(66,55,116), b=Color3.fromRGB(91,71,145), accent=Color3.fromRGB(86,205,218), kind="crystal"},
+}
+local BIOME_LENGTH = 160
+for index, biome in ipairs(biomes) do
+    local startZ = DEPTH/2 + (index-1)*BIOME_LENGTH
+    for ix=0,CORRIDOR_WIDTH/TILE-1 do
+        for iz=0,BIOME_LENGTH/TILE-1 do
+            local color = (ix+iz)%2 == 0 and biome.a or biome.b
+            makePart("GrassCheckerTile", Vector3.new(TILE,0.14,TILE), Vector3.new(-CORRIDOR_WIDTH/2+(ix+0.5)*TILE,0.07,startZ+(iz+0.5)*TILE), color, Enum.Material.SmoothPlastic, false)
+        end
+    end
+end
 -- Paredes de terra quadriculada; o fim do corredor nao tem parede.
 local function wall(horizontal, edge, length, start, clipStart, clipEnd)
     clipStart, clipEnd = clipStart or 0, clipEnd or 0
@@ -85,6 +105,72 @@ edge(Vector3.new(shoulder,1,8),Vector3.new(-WIDTH/2+shoulder/2-4,y,DEPTH/2))
 edge(Vector3.new(shoulder,1,8),Vector3.new(WIDTH/2-shoulder/2+4,y,DEPTH/2))
 edge(Vector3.new(8,1,CORRIDOR_LENGTH+4),Vector3.new(-CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2-2))
 edge(Vector3.new(8,1,CORRIDOR_LENGTH+4),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2-2))
+
+-- Caminho visual da zona segura: livre de colisao e fora das esteiras.
+local pathColor = Color3.fromRGB(242, 227, 166)
+for _, side in ipairs({-1, 1}) do
+    makePart("FaixaZonaSegura", Vector3.new(1, 0.04, DEPTH-20), Vector3.new(side*28, 0.17, 0), pathColor, Enum.Material.SmoothPlastic, false)
+end
+local function biomeSign(text, z, color)
+    local board = makePart("PlacaBioma", Vector3.new(30, 5, 0.6), Vector3.new(0, 19, z), color, Enum.Material.SmoothPlastic, false)
+    for _, face in ipairs({Enum.NormalId.Front, Enum.NormalId.Back}) do
+        local surface = Instance.new("SurfaceGui")
+        surface.Name = "NomeBioma"
+        surface.Face = face
+        surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+        surface.PixelsPerStud = 18
+        surface.LightInfluence = 0
+        surface.Parent = board
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.fromScale(1, 1)
+        label.BackgroundTransparency = 1
+        label.Text = text
+        label.TextColor3 = Color3.fromRGB(255, 255, 255)
+        label.TextStrokeColor3 = Color3.fromRGB(35, 35, 35)
+        label.TextStrokeTransparency = 0.2
+        label.TextScaled = true
+        label.Font = Enum.Font.GothamBold
+        label.Parent = surface
+    end
+end
+local function decoration(name, size, position, color, material)
+    return makePart(name, size, position, color, material or Enum.Material.SmoothPlastic, false)
+end
+for index, biome in ipairs(biomes) do
+    local startZ = DEPTH/2 + (index-1)*BIOME_LENGTH
+    -- Portico alto e sem colisao, passagem central completamente livre.
+    decoration("DivisoriaBioma", Vector3.new(CORRIDOR_WIDTH-6, 0.12, 2), Vector3.new(0, 0.18, startZ+2), biome.accent)
+    decoration("ArcoBioma", Vector3.new(CORRIDOR_WIDTH-6, 1.5, 1.5), Vector3.new(0, 17.5, startZ+3), biome.accent)
+    biomeSign(biome.name, startZ+3, biome.accent)
+    for _, side in ipairs({-1, 1}) do
+        local x = side*59
+        for _, dz in ipairs({35, 80, 125}) do
+            local z = startZ+dz
+            if biome.kind == "tree" then
+                decoration("TroncoDecorativo", Vector3.new(3, 10, 3), Vector3.new(x, 5, z), Color3.fromRGB(116, 82, 52), Enum.Material.Wood)
+                local crown = decoration("CopaDecorativa", Vector3.new(12, 10, 12), Vector3.new(x, 13, z), biome.accent)
+                crown.Shape = Enum.PartType.Ball
+            elseif biome.kind == "cactus" then
+                local green = Color3.fromRGB(74, 143, 83)
+                decoration("CactoDecorativo", Vector3.new(4, 12, 4), Vector3.new(x, 6, z), green)
+                decoration("BracoCacto", Vector3.new(8, 3, 3), Vector3.new(x, 7, z), green)
+            elseif biome.kind == "lake" then
+                local stone = decoration("PedraDoLago", Vector3.new(9, 5, 7), Vector3.new(x, 2.5, z), Color3.fromRGB(176, 193, 186))
+                stone.Shape = Enum.PartType.Ball
+                decoration("Junco", Vector3.new(1, 7, 1), Vector3.new(x+side*4, 3.5, z+4), Color3.fromRGB(89, 147, 92))
+            elseif biome.kind == "ice" then
+                decoration("CristalDeGelo", Vector3.new(5, 11, 5), Vector3.new(x, 5.5, z), biome.accent, Enum.Material.Glass)
+            elseif biome.kind == "rock" then
+                local stone = decoration("PedraVulcanica", Vector3.new(11, 8, 9), Vector3.new(x, 4, z), Color3.fromRGB(65, 56, 58), Enum.Material.Slate)
+                stone.Shape = Enum.PartType.Ball
+                decoration("BrilhoVulcanico", Vector3.new(6, 0.15, 4), Vector3.new(x-side*4, 0.2, z+5), biome.accent, Enum.Material.Neon)
+            else
+                decoration("CristalDoAbismo", Vector3.new(5, 13, 5), Vector3.new(x, 6.5, z), biome.accent, Enum.Material.Neon)
+                decoration("CristalMenor", Vector3.new(3, 7, 3), Vector3.new(x-side*5, 3.5, z+4), Color3.fromRGB(168, 118, 225), Enum.Material.Neon)
+            end
+        end
+    end
+end
 -- Oito bases com dez vagas e coletores individuais. Animais serao criados depois.
 -- Os modelos futuros ficam em ServerStorage/ModelosAnimais e definem o atributo
 -- numerico inteiro RendaPorSegundo no proprio modelo armazenado no servidor.
