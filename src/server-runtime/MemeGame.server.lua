@@ -288,8 +288,10 @@ local function makeAnimalBase(number, x, z)
         makePart("MuretaLateralBase", Vector3.new(BASE_WIDTH, 3, 2), Vector3.new(x, 2.065, z + side * (BASE_LENGTH/2 - 1)), dark, Enum.Material.SmoothPlastic, true)
     end
     makePart("MuretaFundoBase", Vector3.new(2, 3, BASE_LENGTH), Vector3.new(x - inside * (BASE_WIDTH/2 - 1), 2.065, z), dark, Enum.Material.SmoothPlastic, true)
-    makePart("MolduraPlacaBase", Vector3.new(1.8, 8, 46), Vector3.new(x + inside * (BASE_WIDTH/2 - 1), 22.8, z), Color3.fromRGB(187, 132, 101), Enum.Material.WoodPlanks, false)
-    local board = makePart("PlacaNomeBase", Vector3.new(1.8, 6.8, 44), Vector3.new(x + inside * (BASE_WIDTH/2 + 0.1), 22.8, z), Color3.fromRGB(221, 162, 120), Enum.Material.SmoothPlastic, false)
+    -- Placa e moldura à frente da borda do teto, sem cobrir o nome ou a foto.
+    local roofFront = BASE_WIDTH/2 + 2
+    makePart("MolduraPlacaBase", Vector3.new(1.8, 8, 46), Vector3.new(x + inside * (roofFront + 0.9), 22.8, z), Color3.fromRGB(187, 132, 101), Enum.Material.WoodPlanks, false)
+    local board = makePart("PlacaNomeBase", Vector3.new(1.8, 6.8, 44), Vector3.new(x + inside * (roofFront + 2.0), 22.8, z), Color3.fromRGB(221, 162, 120), Enum.Material.SmoothPlastic, false)
     local face = inside == 1 and Enum.NormalId.Right or Enum.NormalId.Left
     local label, sign = surfaceText(board, face, "IdentificacaoBase", "", Color3.fromRGB(255, 255, 255))
     label.Position = UDim2.new(0.18, 0, 0, 0)
