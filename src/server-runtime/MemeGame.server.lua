@@ -29,8 +29,13 @@ local grassA, grassB = Color3.fromRGB(159,218,88), Color3.fromRGB(171,228,99)
 local dirtA, dirtB = Color3.fromRGB(153,92,53), Color3.fromRGB(174,107,63)
 local rim = Color3.fromRGB(54,211,43)
 local WIDTH, DEPTH, TILE = 300, 480, 20
--- Sete biomas em sequencia depois da area segura, cada um com 160 studs.
-local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 140, 1120
+-- Sete biomas em sequencia, com comprimentos crescentes e largura constante.
+local BIOME_LENGTHS = {160, 180, 200, 220, 240, 260, 280}
+local CORRIDOR_WIDTH = 140
+local CORRIDOR_LENGTH = 0
+for _, length in ipairs(BIOME_LENGTHS) do
+    CORRIDOR_LENGTH = CORRIDOR_LENGTH + length
+end
 local WALL_HEIGHT, WALL_THICKNESS = 16, 3
 -- Piso continuo, na mesma altura e com a mesma textura quadriculada.
 makePart("ArenaFoundation", Vector3.new(WIDTH,4,DEPTH), Vector3.new(0,-2,0), dirtA, Enum.Material.Ground, true)
@@ -54,11 +59,15 @@ local biomes = {
     {name="VULCAO", a=Color3.fromRGB(95,78,76), b=Color3.fromRGB(120,89,79), accent=Color3.fromRGB(226,93,45), kind="rock"},
     {name="ABISMO", a=Color3.fromRGB(66,55,116), b=Color3.fromRGB(91,71,145), accent=Color3.fromRGB(86,205,218), kind="crystal"},
 }
-local BIOME_LENGTH = 160
+-- Os inicios sao acumulados; cada faixa preenche exatamente seu comprimento.
+local biomeCursor = DEPTH/2
 for index, biome in ipairs(biomes) do
-    local startZ = DEPTH/2 + (index-1)*BIOME_LENGTH
+    biome.length = BIOME_LENGTHS[index]
+    biome.startZ = biomeCursor
+    biomeCursor = biomeCursor + biome.length
+    local startZ = biome.startZ
     for ix=0,CORRIDOR_WIDTH/TILE-1 do
-        for iz=0,BIOME_LENGTH/TILE-1 do
+        for iz=0,biome.length/TILE-1 do
             local color = (ix+iz)%2 == 0 and biome.a or biome.b
             makePart("GrassCheckerTile", Vector3.new(TILE,0.14,TILE), Vector3.new(-CORRIDOR_WIDTH/2+(ix+0.5)*TILE,0.07,startZ+(iz+0.5)*TILE), color, Enum.Material.SmoothPlastic, false)
         end
@@ -136,38 +145,80 @@ end
 local function decoration(name, size, position, color, material)
     return makePart(name, size, position, color, material or Enum.Material.SmoothPlastic, false)
 end
-for index, biome in ipairs(biomes) do
-    local startZ = DEPTH/2 + (index-1)*BIOME_LENGTH
-    -- Portico alto e sem colisao, passagem central completamente livre.
+-- Cenas laterais tematicas, todas sem colisao e fora do corredor central.
+-- A quantidade de conjuntos acompanha o comprimento de cada bioma.
+local function shapedDecoration(name, size, position, color, material, shape)
+    local part = decoration(name, size, position, color, material)
+    if shape then part.Shape = shape end
+    return part
+end
+local function scenePart(name, size, x, y, z, color, material, shape)
+    return shapedDecoration(name, size, Vector3.new(x, y, z), color, material, shape)
+end
+local function decorateBiome(biome, side, z)
+    local x = side * 51
+    local outerX = side * 60
+    if biome.name == "FLORESTA" then
+        scenePart("TroncoFloresta", Vector3.new(3.4, 10, 3.4), x, 5, z, Color3.fromRGB(111, 76, 48), Enum.Material.Wood)
+        scenePart("CopaBaixaFloresta", Vector3.new(13, 9, 13), x, 11, z, Color3.fromRGB(72, 145, 65), nil, Enum.PartType.Ball)
+        scenePart("CopaAltaFloresta", Vector3.new(10, 8, 10), x, 16, z, Color3.fromRGB(105, 177, 75), nil, Enum.PartType.Ball)
+        scenePart("PedraMusgoFloresta", Vector3.new(8, 4, 6), outerX, 2, z + side * 7, Color3.fromRGB(106, 126, 79), Enum.Material.Slate, Enum.PartType.Ball)
+        scenePart("CogumeloFloresta", Vector3.new(1.3, 4, 1.3), x - side * 7, 2, z + 8, Color3.fromRGB(238, 222, 183), Enum.Material.Wood)
+        scenePart("ChapeuCogumeloFloresta", Vector3.new(4.8, 2, 4.8), x - side * 7, 4.3, z + 8, Color3.fromRGB(203, 89, 68), nil, Enum.PartType.Ball)
+    elseif biome.name == "LAGO" then
+        scenePart("LaminaDaguaLago", Vector3.new(23, 0.12, 25), outerX, 0.16, z, Color3.fromRGB(89, 190, 207), Enum.Material.Glass)
+        scenePart("IlhotaLago", Vector3.new(10, 2.4, 9), x, 1.1, z + side * 4, Color3.fromRGB(138, 167, 150), Enum.Material.Slate, Enum.PartType.Ball)
+        for reed = 1, 3 do
+            local rx = outerX - side * (reed * 2)
+            scenePart("JuncoLago", Vector3.new(0.8, 6 + (reed % 2), 0.8), rx, 3, z - 5 + reed * 3, Color3.fromRGB(77, 145, 100), Enum.Material.Grass)
+            scenePart("FlorLago", Vector3.new(2.3, 1.2, 2.3), rx, 6.2 + (reed % 2), z - 5 + reed * 3, Color3.fromRGB(246, 222, 126), nil, Enum.PartType.Ball)
+        end
+        scenePart("PedraRedondaLago", Vector3.new(7, 4, 6), x + side * 3, 2, z - 9, Color3.fromRGB(167, 187, 182), Enum.Material.Slate, Enum.PartType.Ball)
+    elseif biome.name == "DESERTO" then
+        scenePart("DunaDeserto", Vector3.new(20, 3, 25), outerX, 1.5, z, Color3.fromRGB(224, 185, 112), Enum.Material.Sand, Enum.PartType.Ball)
+        scenePart("CactoPrincipalDeserto", Vector3.new(3.5, 12, 3.5), x, 6, z, Color3.fromRGB(65, 133, 76), Enum.Material.Grass)
+        scenePart("BracoCactoDeserto", Vector3.new(7, 2.5, 2.5), x + side * 3.7, 7.5, z + 1, Color3.fromRGB(65, 133, 76), Enum.Material.Grass)
+        scenePart("BracoVerticalDeserto", Vector3.new(2.4, 5, 2.4), x + side * 6, 8.5, z + 1, Color3.fromRGB(65, 133, 76), Enum.Material.Grass)
+        scenePart("RochaDeserto", Vector3.new(8, 5, 7), x - side * 8, 2.5, z + 9, Color3.fromRGB(181, 125, 78), Enum.Material.Sandstone, Enum.PartType.Ball)
+        scenePart("CristalAmbraDeserto", Vector3.new(2.2, 5, 2.2), outerX, 2.5, z - 9, Color3.fromRGB(255, 201, 107), Enum.Material.Glass)
+    elseif biome.name == "SELVA" then
+        scenePart("TroncoSelva", Vector3.new(4, 13, 4), x, 6.5, z, Color3.fromRGB(95, 68, 43), Enum.Material.Wood)
+        scenePart("FolhagemSelvaA", Vector3.new(15, 8, 12), x, 13, z, Color3.fromRGB(39, 118, 61), Enum.Material.Grass, Enum.PartType.Ball)
+        scenePart("FolhagemSelvaB", Vector3.new(11, 7, 10), x + side * 5, 17, z + 2, Color3.fromRGB(66, 150, 69), Enum.Material.Grass, Enum.PartType.Ball)
+        scenePart("LianaSelva", Vector3.new(0.8, 10, 0.8), x - side * 7, 10, z + 5, Color3.fromRGB(71, 135, 68), Enum.Material.Grass)
+        scenePart("FolhaGrandeSelva", Vector3.new(8, 1, 5), outerX, 2.2, z - 7, Color3.fromRGB(42, 143, 73), Enum.Material.Grass)
+        scenePart("FlorTropicalSelva", Vector3.new(3.2, 3.2, 3.2), x - side * 8, 1.8, z + 10, Color3.fromRGB(238, 103, 120), nil, Enum.PartType.Ball)
+    elseif biome.name == "NEVE" then
+        scenePart("BancoNeve", Vector3.new(22, 3, 20), outerX, 1.5, z, Color3.fromRGB(235, 246, 247), Enum.Material.Snow, Enum.PartType.Ball)
+        scenePart("PinheiroNeveTronco", Vector3.new(2.5, 8, 2.5), x, 4, z + 2, Color3.fromRGB(100, 79, 61), Enum.Material.Wood)
+        scenePart("PinheiroNeveCopa", Vector3.new(10, 11, 10), x, 10, z + 2, Color3.fromRGB(65, 130, 119), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+        scenePart("PontaGeloNeve", Vector3.new(4, 10, 4), x - side * 8, 5, z - 8, Color3.fromRGB(133, 214, 231), Enum.Material.Glass)
+        scenePart("CristalNeveSecundario", Vector3.new(3, 7, 3), x - side * 8, 3.5, z - 8, Color3.fromRGB(197, 242, 247), Enum.Material.Ice)
+    elseif biome.name == "VULCAO" then
+        scenePart("RochaVulcaoGrande", Vector3.new(13, 9, 12), outerX, 4.5, z, Color3.fromRGB(67, 55, 54), Enum.Material.Slate, Enum.PartType.Ball)
+        scenePart("RochaVulcaoPequena", Vector3.new(8, 5, 7), x, 2.5, z + 9, Color3.fromRGB(87, 65, 60), Enum.Material.Slate, Enum.PartType.Ball)
+        scenePart("LavaVulcao", Vector3.new(18, 0.16, 8), x, 0.18, z - 9, Color3.fromRGB(246, 83, 35), Enum.Material.Neon)
+        scenePart("FendaLavaVulcao", Vector3.new(1.2, 0.18, 12), outerX - side * 5, 0.2, z + 9, Color3.fromRGB(255, 160, 48), Enum.Material.Neon)
+        scenePart("BrasaVulcao", Vector3.new(2.5, 2.5, 2.5), x - side * 8, 5, z - 2, Color3.fromRGB(255, 126, 54), Enum.Material.Neon, Enum.PartType.Ball)
+    else -- ABISMO
+        scenePart("CristalAbismoAlto", Vector3.new(4, 15, 4), x, 7.5, z, Color3.fromRGB(72, 221, 232), Enum.Material.Neon)
+        scenePart("CristalAbismoLargo", Vector3.new(4, 10, 4), x - side * 7, 5, z + 7, Color3.fromRGB(106, 130, 242), Enum.Material.Glass)
+        scenePart("CristalAbismoCurto", Vector3.new(3, 8, 3), x + side * 7, 4, z - 7, Color3.fromRGB(175, 105, 244), Enum.Material.Neon)
+        scenePart("RunasAbismo", Vector3.new(18, 0.14, 18), outerX, 0.2, z, Color3.fromRGB(94, 207, 231), Enum.Material.Neon)
+        scenePart("OrbeAbismo", Vector3.new(3.5, 3.5, 3.5), outerX, 4, z, Color3.fromRGB(183, 237, 255), Enum.Material.Neon, Enum.PartType.Ball)
+    end
+end
+for _, biome in ipairs(biomes) do
+    local startZ = biome.startZ
+    -- Marcador discreto no piso, arco elevado e placa legivel em ambos sentidos.
     decoration("DivisoriaBioma", Vector3.new(CORRIDOR_WIDTH-6, 0.12, 2), Vector3.new(0, 0.18, startZ+2), biome.accent)
     decoration("ArcoBioma", Vector3.new(CORRIDOR_WIDTH-6, 1.5, 1.5), Vector3.new(0, 17.5, startZ+3), biome.accent)
     biomeSign(biome.name, startZ+3, biome.accent)
-    for _, side in ipairs({-1, 1}) do
-        local x = side*59
-        for _, dz in ipairs({35, 80, 125}) do
-            local z = startZ+dz
-            if biome.kind == "tree" then
-                decoration("TroncoDecorativo", Vector3.new(3, 10, 3), Vector3.new(x, 5, z), Color3.fromRGB(116, 82, 52), Enum.Material.Wood)
-                local crown = decoration("CopaDecorativa", Vector3.new(12, 10, 12), Vector3.new(x, 13, z), biome.accent)
-                crown.Shape = Enum.PartType.Ball
-            elseif biome.kind == "cactus" then
-                local green = Color3.fromRGB(74, 143, 83)
-                decoration("CactoDecorativo", Vector3.new(4, 12, 4), Vector3.new(x, 6, z), green)
-                decoration("BracoCacto", Vector3.new(8, 3, 3), Vector3.new(x, 7, z), green)
-            elseif biome.kind == "lake" then
-                local stone = decoration("PedraDoLago", Vector3.new(9, 5, 7), Vector3.new(x, 2.5, z), Color3.fromRGB(176, 193, 186))
-                stone.Shape = Enum.PartType.Ball
-                decoration("Junco", Vector3.new(1, 7, 1), Vector3.new(x+side*4, 3.5, z+4), Color3.fromRGB(89, 147, 92))
-            elseif biome.kind == "ice" then
-                decoration("CristalDeGelo", Vector3.new(5, 11, 5), Vector3.new(x, 5.5, z), biome.accent, Enum.Material.Glass)
-            elseif biome.kind == "rock" then
-                local stone = decoration("PedraVulcanica", Vector3.new(11, 8, 9), Vector3.new(x, 4, z), Color3.fromRGB(65, 56, 58), Enum.Material.Slate)
-                stone.Shape = Enum.PartType.Ball
-                decoration("BrilhoVulcanico", Vector3.new(6, 0.15, 4), Vector3.new(x-side*4, 0.2, z+5), biome.accent, Enum.Material.Neon)
-            else
-                decoration("CristalDoAbismo", Vector3.new(5, 13, 5), Vector3.new(x, 6.5, z), biome.accent, Enum.Material.Neon)
-                decoration("CristalMenor", Vector3.new(3, 7, 3), Vector3.new(x-side*5, 3.5, z+4), Color3.fromRGB(168, 118, 225), Enum.Material.Neon)
-            end
+    local stationCount = math.max(3, math.floor((biome.length + 30) / 60))
+    for station = 1, stationCount do
+        local z = startZ + (station - 0.5) * biome.length / stationCount
+        for _, side in ipairs({-1, 1}) do
+            decorateBiome(biome, side, z)
         end
     end
 end
