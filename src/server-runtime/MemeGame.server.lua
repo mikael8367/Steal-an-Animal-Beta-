@@ -301,9 +301,44 @@ local function makeAnimalBase(number, x, z)
         makePart("MuretaLateralBase", Vector3.new(BASE_WIDTH - 6, 3, 2), Vector3.new(x, 2.065, z + side * (BASE_LENGTH/2 - 1)), dark, Enum.Material.SmoothPlastic, true)
     end
     makePart("MuretaFundoBase", Vector3.new(2, 3, BASE_LENGTH - 6), Vector3.new(x - inside * (BASE_WIDTH/2 - 1), 2.065, z), dark, Enum.Material.SmoothPlastic, true)
+    -- Molduras vazadas escuras e filetes claros, sem vidro nem colisao.
+    local trimColor = Color3.fromRGB(233, 234, 239)
+    local lowerRailY, upperRailY = 4.315, 20.55
+    local postY, postHeight = 12.4325, 17.735
+    for _, side in ipairs({-1, 1}) do
+        local wallZ = z + side * (BASE_LENGTH/2 - 1)
+        for _, railY in ipairs({lowerRailY, upperRailY}) do
+            makePart("TrilhoJanelaLateral", Vector3.new(BASE_WIDTH - 8, 1.5, 2), Vector3.new(x, railY, wallZ), dark, Enum.Material.SmoothPlastic, false)
+        end
+        for _, endSide in ipairs({-1, 1}) do
+            local postX = x + endSide * (BASE_WIDTH/2 - 3.5)
+            makePart("LateralJanelaBase", Vector3.new(1, postHeight, 2), Vector3.new(postX, postY, wallZ), dark, Enum.Material.SmoothPlastic, false)
+        end
+        for _, faceOffset in ipairs({-1.06, 1.06}) do
+            local trimZ = wallZ + side * faceOffset
+            makePart("FileteJanelaLateral", Vector3.new(BASE_WIDTH - 8, 0.3, 0.12), Vector3.new(x, lowerRailY, trimZ), trimColor, Enum.Material.SmoothPlastic, false)
+            for _, endSide in ipairs({-1, 1}) do
+                local postX = x + endSide * (BASE_WIDTH/2 - 3.5)
+                makePart("FileteVerticalLateral", Vector3.new(1, postHeight, 0.12), Vector3.new(postX, postY, trimZ), trimColor, Enum.Material.SmoothPlastic, false)
+            end
+        end
+    end
+    local backX = x - inside * (BASE_WIDTH/2 - 1)
+    local backTrimX = x - inside * (BASE_WIDTH/2 - 2.06)
+    for _, railY in ipairs({lowerRailY, upperRailY}) do
+        makePart("TrilhoJanelaFundo", Vector3.new(2, 1.5, BASE_LENGTH - 8), Vector3.new(backX, railY, z), dark, Enum.Material.SmoothPlastic, false)
+    end
+    makePart("FileteJanelaFundo", Vector3.new(0.12, 0.3, BASE_LENGTH - 8), Vector3.new(backTrimX, lowerRailY, z), trimColor, Enum.Material.SmoothPlastic, false)
+    for _, side in ipairs({-1, 1}) do
+        local postZ = z + side * (BASE_LENGTH/2 - 3.5)
+        makePart("LateralJanelaFundo", Vector3.new(2, postHeight, 1), Vector3.new(backX, postY, postZ), dark, Enum.Material.SmoothPlastic, false)
+        makePart("FileteVerticalFundo", Vector3.new(0.12, postHeight, 1), Vector3.new(backTrimX, postY, postZ), trimColor, Enum.Material.SmoothPlastic, false)
+    end
     -- Placa e moldura à frente da borda do teto, sem cobrir o nome ou a foto.
     local roofFront = BASE_WIDTH/2 + 2
-    makePart("MolduraPlacaBase", Vector3.new(1.8, 8, 46), Vector3.new(x + inside * (roofFront + 0.9), 22.8, z), Color3.fromRGB(187, 132, 101), Enum.Material.WoodPlanks, false)
+    local signFrame = makePart("MolduraPlacaBase", Vector3.new(1.8, 8, 46), Vector3.new(x + inside * (roofFront + 0.9), 22.8, z), Color3.fromRGB(187, 132, 101), Enum.Material.SmoothPlastic, false)
+    signFrame.LeftSurface = Enum.SurfaceType.Studs
+    signFrame.RightSurface = Enum.SurfaceType.Studs
     local board = makePart("PlacaNomeBase", Vector3.new(1.8, 6.8, 44), Vector3.new(x + inside * (roofFront + 2.0), 22.8, z), Color3.fromRGB(221, 162, 120), Enum.Material.SmoothPlastic, false)
     local face = inside == 1 and Enum.NormalId.Right or Enum.NormalId.Left
     local label, sign = surfaceText(board, face, "IdentificacaoBase", "", Color3.fromRGB(255, 255, 255))
@@ -318,7 +353,9 @@ local function makeAnimalBase(number, x, z)
     sign.Enabled = false
     state.sign, state.label, state.portrait = sign, label, portrait
     -- Decoracao sem evento, prompt, script ou deteccao de toque.
-    local zone = makePart("ZonaExternaDecorativa", Vector3.new(14, 0.12, 24), Vector3.new(x + inside * (BASE_WIDTH/2 + 7), 0.22, z), green, Enum.Material.SmoothPlastic, false)
+    local zoneX = x + inside * (BASE_WIDTH/2 + 7)
+    makePart("MolduraZonaExterna", Vector3.new(15, 0.12, 25), Vector3.new(zoneX, 0.19, z), roofColor, Enum.Material.SmoothPlastic, false)
+    local zone = makePart("ZonaExternaDecorativa", Vector3.new(14, 0.12, 24), Vector3.new(zoneX, 0.22, z), green, Enum.Material.SmoothPlastic, false)
     surfaceText(zone, Enum.NormalId.Top, "TextoZonaExterna", "COLLECT\nZONE", Color3.fromRGB(255, 255, 255))
 end
 for row, z in ipairs(BASE_POSITIONS_Z) do
