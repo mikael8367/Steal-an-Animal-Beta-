@@ -121,7 +121,8 @@ for _, side in ipairs({-1, 1}) do
     makePart("FaixaZonaSegura", Vector3.new(1, 0.04, DEPTH-20), Vector3.new(side*28, 0.17, 0), pathColor, Enum.Material.SmoothPlastic, false)
 end
 local function biomeSign(text, z, color)
-    local board = makePart("PlacaBioma", Vector3.new(30, 5, 0.6), Vector3.new(0, 19, z), color, Enum.Material.SmoothPlastic, false)
+    -- A placa fica acima do arco para que ele nao atravesse as letras.
+    local board = makePart("PlacaBioma", Vector3.new(34, 6, 0.6), Vector3.new(0, 22.25, z), color, Enum.Material.SmoothPlastic, false)
     for _, face in ipairs({Enum.NormalId.Front, Enum.NormalId.Back}) do
         local surface = Instance.new("SurfaceGui")
         surface.Name = "NomeBioma"
@@ -131,7 +132,8 @@ local function biomeSign(text, z, color)
         surface.LightInfluence = 0
         surface.Parent = board
         local label = Instance.new("TextLabel")
-        label.Size = UDim2.fromScale(1, 1)
+        label.Size = UDim2.fromScale(0.92, 0.78)
+        label.Position = UDim2.fromScale(0.04, 0.11)
         label.BackgroundTransparency = 1
         label.Text = text
         label.TextColor3 = Color3.fromRGB(255, 255, 255)
