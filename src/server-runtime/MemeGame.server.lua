@@ -650,15 +650,8 @@ local function clearMount(session)
         session.rideConnection:Disconnect()
         session.rideConnection = nil
     end
-    local humanoid = session.humanoid
-    if humanoid and humanoid.Parent then
-        humanoid.Sit = false
-        pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-    end
-    if session.mountSeat and session.mountSeat.Parent then session.mountSeat:Destroy() end
-    session.mountSeat = nil
-    if session.mountFloor and session.mountFloor.Parent then session.mountFloor:Destroy() end
-    session.mountFloor = nil
+    if session.mountLink and session.mountLink.Parent then session.mountLink:Destroy() end
+    session.mountLink = nil
     for _, weld in ipairs(session.mountWelds or {}) do
         if weld and weld.Parent then weld:Destroy() end
     end
@@ -670,11 +663,25 @@ local function clearMount(session)
             part.CanCollide = saved.canCollide
             part.CanTouch = saved.canTouch
             part.CanQuery = saved.canQuery
+            part.Massless = saved.massless
         end
     end
     session.partStates = nil
+    if session.character and session.character.Parent then
+        session.character:SetAttribute("MontadoEmAnimal", false)
+    end
+    local humanoid = session.humanoid
+    if humanoid and humanoid.Parent and session.autoRotate ~= nil then
+        humanoid.AutoRotate = session.autoRotate
+    end
     local model = session.model
-    if model then model.PrimaryPart = session.previousPrimaryPart end
+    if model then
+        if session.originalModelScale then
+            pcall(function() model:ScaleTo(session.originalModelScale) end)
+        end
+        model.PrimaryPart = session.previousPrimaryPart
+    end
+    session.originalModelScale = nil
 end
 
 local function releaseCapture(session)
@@ -722,21 +729,35 @@ local function makeRideable(session)
             if item:IsA("BasePart") then root = item break end
         end
     end
-    assert(root, "Modelo sem parte principal")
+    local character = session.character
+    local riderRoot = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = session.humanoid
+    assert(root and riderRoot and riderRoot:IsA("BasePart") and humanoid, "Modelo ou personagem sem parte principal")
     session.previousPrimaryPart = model.PrimaryPart
     model.PrimaryPart = root
     session.partStates = {}
     session.mountWelds = {}
+
+    -- A galinha procedural ganha apenas um pequeno aumento visual; ScaleTo usa
+    -- o pivot do modelo, e o tamanho original e restaurado ao desmontar.
+    if GalinhaProcedural.IsGenerated(model) then
+        local scaleOk, originalScale = pcall(function() return model:GetScale() end)
+        if scaleOk and type(originalScale) == "number" then
+            session.originalModelScale = originalScale
+            pcall(function() model:ScaleTo(originalScale * 1.08) end)
+        end
+    end
     for _, item in ipairs(model:GetDescendants()) do
         if item:IsA("BasePart") then
             table.insert(session.partStates, {
                 part = item, anchored = item.Anchored, canCollide = item.CanCollide,
-                canTouch = item.CanTouch, canQuery = item.CanQuery,
+                canTouch = item.CanTouch, canQuery = item.CanQuery, massless = item.Massless,
             })
             item.Anchored = false
             item.CanCollide = false
             item.CanTouch = false
             item.CanQuery = false
+            item.Massless = true
             if item ~= root then
                 local weld = Instance.new("WeldConstraint")
                 weld.Name = "VinculoMontariaBioma"
@@ -747,54 +768,29 @@ local function makeRideable(session)
             end
         end
     end
-    local box, size = model:GetBoundingBox()
-    local mountFloor = Instance.new("Part")
-    mountFloor.Name = "BaseFisicaMontaria"
-    mountFloor.Size = Vector3.new(math.clamp(size.X, 2, 8), 1, math.clamp(size.Z, 2, 8))
-    mountFloor.CFrame = box * CFrame.new(0, -size.Y / 2 + 0.5, 0)
-    mountFloor.Transparency = 1
-    mountFloor.CastShadow = false
-    mountFloor.Anchored = false
-    mountFloor.CanCollide = true
-    mountFloor.CanTouch = false
-    mountFloor.CanQuery = false
-    mountFloor.Massless = true
-    mountFloor.Parent = model
-    local floorWeld = Instance.new("WeldConstraint")
-    floorWeld.Name = "VinculoBaseMontaria"
-    floorWeld.Part0 = root
-    floorWeld.Part1 = mountFloor
-    floorWeld.Parent = root
-    table.insert(session.mountWelds, floorWeld)
-    session.mountFloor = mountFloor
-    local seat = Instance.new("VehicleSeat")
-    seat.Name = "MontariaBioma"
-    seat.Size = Vector3.new(2, 1, 2)
-    seat.Transparency = 1
-    seat.CanCollide = false
-    seat.CanTouch = true
-    seat.CanQuery = false
-    seat.Anchored = false
-    seat.CFrame = box * CFrame.new(0, size.Y / 2 + 1.5, 0)
-    seat.Parent = model
-    local seatWeld = Instance.new("WeldConstraint")
-    seatWeld.Name = "VinculoAssentoBioma"
-    seatWeld.Part0 = root
-    seatWeld.Part1 = seat
-    seatWeld.Parent = root
-    table.insert(session.mountWelds, seatWeld)
-    session.mountSeat = seat
-    seat:Sit(session.humanoid)
-    for _ = 1, 10 do
-        if seat.Occupant == session.humanoid then break end
-        task.wait(0.1)
-    end
-    assert(seat.Occupant == session.humanoid, "Jogador nao conseguiu montar")
+
+    -- O Humanoid continua andando com o controle padrão, sem usar Seat.
+    -- A pose visual é aplicada em cada cliente enquanto o atributo estiver ativo.
+    session.autoRotate = humanoid.AutoRotate
+    humanoid.AutoRotate = true
+    humanoid.Sit = false
+    local seatOffset = root.Size.Y * 0.5 + 0.95
+    model:PivotTo(riderRoot.CFrame * CFrame.new(0, -seatOffset, 0.45))
+    local mountLink = Instance.new("WeldConstraint")
+    mountLink.Name = "VinculoJogadorGalinha"
+    mountLink.Part0 = root
+    mountLink.Part1 = riderRoot
+    mountLink.Parent = root
+    session.mountLink = mountLink
+
+    -- A mesma assembly usa o network owner do jogador; controles padrao,
+    -- inclusive o thumbstick Android, continuam sendo do Humanoid.
     local ownershipOk, networkOwner = pcall(function()
-        seat:SetNetworkOwner(nil)
-        return seat:GetNetworkOwner()
+        riderRoot:SetNetworkOwner(session.player)
+        return riderRoot:GetNetworkOwner()
     end)
-    assert(ownershipOk and networkOwner == nil, "Servidor nao conseguiu controlar a montaria")
+    assert(ownershipOk and networkOwner == session.player, "Nao foi possivel habilitar controles normais da montaria")
+    character:SetAttribute("MontadoEmAnimal", true)
 end
 
 local function inBiome(position, biome)
@@ -875,7 +871,7 @@ startBiomeCapture = function(player, model, state, prompt)
         destinationBase = destinationBase, destinationSlot = destinationSlot,
         model = model, prompt = prompt, animalId = animalId, rate = rate,
         elapsedSeconds = 0, originPivot = model:GetPivot(), character = character, humanoid = humanoid,
-        startedAt = os.clock(),
+        horizontalSlack = 6, verticalSlack = 8, startedAt = os.clock(),
     }
     -- Reserva-se a vaga antes de qualquer espera; duas capturas nao podem disputar a mesma vaga.
     captureByPlayer[player] = session
@@ -901,17 +897,10 @@ startBiomeCapture = function(player, model, state, prompt)
     table.insert(session.mountConnections, player.CharacterRemoving:Connect(function(removing)
         if removing == character then rollbackCapture(session, "Montaria encerrada; o animal voltou ao bioma.") end
     end))
-    table.insert(session.mountConnections, session.mountSeat:GetPropertyChangedSignal("Occupant"):Connect(function()
-        task.delay(0.25, function()
-            if session.active and (not session.mountSeat or session.mountSeat.Occupant ~= humanoid) then
-                rollbackCapture(session, "Voce desmontou; o animal voltou ao bioma.")
-            end
-        end)
-    end))
     session.rideConnection = RunService.Heartbeat:Connect(function(deltaTime)
         if not session.active then return end
         if player.Parent ~= Players or player.Character ~= character or not model.Parent or model.Parent ~= map
-            or not session.mountSeat or not session.mountSeat.Parent then
+            or not session.mountLink or not session.mountLink.Parent then
             rollbackCapture(session, "A montaria foi perdida; o animal voltou ao bioma.")
             return
         end
@@ -920,21 +909,28 @@ startBiomeCapture = function(player, model, state, prompt)
             rollbackCapture(session, "A vaga deixou de estar disponivel; o animal voltou ao bioma.")
             return
         end
-        if session.mountSeat.Occupant ~= humanoid then
-            rollbackCapture(session, "Voce desmontou; o animal voltou ao bioma.")
-            return
-        end
         local currentPosition = model:GetPivot().Position
         local previousPosition = session.lastRidePosition or currentPosition
-        local stepTime = math.min(deltaTime, 0.1)
-        local maxRideStep = 20 * stepTime + 6
-        if (currentPosition - previousPosition).Magnitude > maxRideStep then
+        local stepTime = math.clamp(deltaTime, 0.001, 0.25)
+        local movementDelta = currentPosition - previousPosition
+        local horizontalDistance = Vector3.new(movementDelta.X, 0, movementDelta.Z).Magnitude
+        local verticalDistance = math.abs(movementDelta.Y)
+        -- Token buckets deixam pequena tolerancia para replicacao/jump, sem dar
+        -- os 6 studs de folga a cada frame que permitiriam acelerar via teleporte.
+        local horizontalSlack = math.min(8, session.horizontalSlack + 3 * stepTime)
+        local verticalSlack = math.min(10, session.verticalSlack + 4 * stepTime)
+        local expectedHorizontal = 24 * stepTime
+        local expectedVertical = 70 * stepTime
+        if horizontalDistance > expectedHorizontal + horizontalSlack
+            or verticalDistance > expectedVertical + verticalSlack then
             rollbackCapture(session, "Movimento invalido detectado; o animal voltou ao bioma.")
             return
         end
+        session.horizontalSlack = math.max(0, horizontalSlack - math.max(0, horizontalDistance - expectedHorizontal))
+        session.verticalSlack = math.max(0, verticalSlack - math.max(0, verticalDistance - expectedVertical))
         session.lastRidePosition = currentPosition
         local riderRoot = character:FindFirstChild("HumanoidRootPart")
-        if not riderRoot or (riderRoot.Position - session.mountSeat.Position).Magnitude > 12 then
+        if not riderRoot or (riderRoot.Position - currentPosition).Magnitude > 8 then
             rollbackCapture(session, "Voce se afastou da montaria; o animal voltou ao bioma.")
             return
         end
@@ -945,16 +941,6 @@ startBiomeCapture = function(player, model, state, prompt)
         if not inCaptureRoute(currentPosition) or not inCaptureRoute(riderRoot.Position) then
             rollbackCapture(session, "Voce saiu da rota; o animal voltou ao bioma.")
             return
-        end
-        local throttle = session.mountSeat.ThrottleFloat
-        local steer = session.mountSeat.SteerFloat
-        if math.abs(throttle) > 0.01 or math.abs(steer) > 0.01 then
-            local pivot = model:GetPivot()
-            local direction = Vector3.new(pivot.LookVector.X, 0, pivot.LookVector.Z)
-            if direction.Magnitude > 0.001 then direction = direction.Unit else direction = Vector3.new(0, 0, -1) end
-            local nextPosition = pivot.Position + direction * throttle * 20 * stepTime
-            local yaw = math.atan2(-pivot.LookVector.X, -pivot.LookVector.Z) + steer * 1.8 * stepTime
-            model:PivotTo(CFrame.new(nextPosition) * CFrame.Angles(0, yaw, 0))
         end
         if inSafeZone(model:GetPivot().Position) and inSafeZone(riderRoot.Position) then
             if destinationSlot.reservedBy ~= session or destinationSlot.occupied or destinationSlot.model then
@@ -1013,49 +999,10 @@ local function registryLines()
 end
 
 updateAnimalRegistry = function(player)
+    -- O registro é interno; a janela de diagnóstico não deve cobrir a tela.
     local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
-    if not playerGui then return end
-    local screen = playerGui:FindFirstChild("RegistroAnimaisBiomas")
-    if not screen then
-        screen = Instance.new("ScreenGui")
-        screen.Name = "RegistroAnimaisBiomas"
-        screen.ResetOnSpawn = false
-        screen.DisplayOrder = 5
-        local frame = Instance.new("Frame")
-        frame.Name = "Painel"
-        frame.Size = UDim2.new(0, 250, 0, 150)
-        frame.Position = UDim2.new(0, 12, 0, 12)
-        frame.BackgroundColor3 = Color3.fromRGB(35, 42, 48)
-        frame.BackgroundTransparency = 0.18
-        frame.BorderSizePixel = 0
-        frame.Parent = screen
-        local title = Instance.new("TextLabel")
-        title.Name = "Titulo"
-        title.Size = UDim2.new(1, -12, 0, 28)
-        title.Position = UDim2.new(0, 6, 0, 4)
-        title.BackgroundTransparency = 1
-        title.Text = "REGISTRO DOS BIOMAS"
-        title.TextColor3 = Color3.fromRGB(255, 255, 255)
-        title.TextScaled = true
-        title.Font = Enum.Font.GothamBold
-        title.Parent = frame
-        local list = Instance.new("TextLabel")
-        list.Name = "Animais"
-        list.Size = UDim2.new(1, -12, 1, -38)
-        list.Position = UDim2.new(0, 6, 0, 34)
-        list.BackgroundTransparency = 1
-        list.TextColor3 = Color3.fromRGB(230, 240, 230)
-        list.TextSize = 14
-        list.TextWrapped = true
-        list.TextXAlignment = Enum.TextXAlignment.Left
-        list.TextYAlignment = Enum.TextYAlignment.Top
-        list.Font = Enum.Font.Gotham
-        list.Parent = frame
-        screen.Parent = playerGui
-    end
-    local frame = screen:FindFirstChild("Painel")
-    local list = frame and frame:FindFirstChild("Animais")
-    if list then list.Text = registryLines() end
+    local screen = playerGui and playerGui:FindFirstChild("RegistroAnimaisBiomas")
+    if screen then screen:Destroy() end
 end
 
 updateAnimalRegistryForAll = function()
