@@ -435,6 +435,7 @@ end
 -- Os modelos futuros ficam em ServerStorage/ModelosAnimais e definem o atributo
 -- numerico inteiro RendaPorSegundo no proprio modelo armazenado no servidor.
 local ServerStorage = game:GetService("ServerStorage")
+local GalinhaProcedural = require(script.Parent:WaitForChild("GalinhaProcedural"))
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -1073,7 +1074,12 @@ local function createBiomeAnimals()
     for _, child in ipairs(folder:GetChildren()) do
         if child:IsA("Model") then table.insert(templates, child) end
     end
-    table.sort(templates, function(a, b) return a.Name < b.Name end)
+    table.sort(templates, function(a, b)
+        local aIsGeneratedChicken = GalinhaProcedural.IsGenerated(a)
+        local bIsGeneratedChicken = GalinhaProcedural.IsGenerated(b)
+        if aIsGeneratedChicken ~= bIsGeneratedChicken then return not aIsGeneratedChicken end
+        return a.Name < b.Name
+    end)
     if #templates == 0 then
         registryStatus = "Nenhum Model de animal configurado."
         warn("[CapturaBioma] ModelosAnimais esta vazio; nenhum animal foi gerado.")
@@ -1083,10 +1089,16 @@ local function createBiomeAnimals()
     local perBiome = {}
     for _, biome in ipairs(biomes) do perBiome[biome.name] = 0 end
     local generated = 0
-    for index, template in ipairs(templates) do
+    local legacyTemplateIndex = 0
+    for _, template in ipairs(templates) do
+        local isGeneratedChicken = GalinhaProcedural.IsGenerated(template)
+        if not isGeneratedChicken then legacyTemplateIndex = legacyTemplateIndex + 1 end
         local biomeName = template:GetAttribute("Bioma")
         local targetBiomes = {}
-        if biomeName ~= nil then
+        if template.Name == "Galinha" then
+            -- Galinha e exclusiva da primeira faixa, mesmo se houver um modelo preexistente.
+            targetBiomes[1] = biomes[1]
+        elseif biomeName ~= nil then
             if type(biomeName) == "string" then
                 for _, biome in ipairs(biomes) do
                     if biome.name == string.upper(biomeName) then table.insert(targetBiomes, biome) end
@@ -1096,8 +1108,8 @@ local function createBiomeAnimals()
                 warn("[CapturaBioma] Modelo " .. template.Name .. " ignorado: atributo Bioma invalido.")
             end
         else
-            -- Sem atributo Bioma, distribui os modelos existentes em rodizio, sem presumir especies.
-            targetBiomes[1] = biomes[((index - 1) % #biomes) + 1]
+            -- Ignora so a galinha nova no indice para manter o rodizio dos modelos existentes.
+            targetBiomes[1] = biomes[((legacyTemplateIndex - 1) % #biomes) + 1]
         end
         for _, biome in ipairs(targetBiomes) do
             if template.Archivable then
@@ -1121,7 +1133,7 @@ local function createBiomeAnimals()
                     local _, size = model:GetBoundingBox()
                     assert(size.X <= 16 and size.Z <= 18 and size.Y <= 18, "Modelo excede o tamanho de vaga")
                     local rawId = template:GetAttribute("AnimalId")
-                    local animalId = type(rawId) == "string" and rawId or template.Name
+                    local animalId = template.Name == "Galinha" and "Galinha" or (type(rawId) == "string" and rawId or template.Name)
                     assert(animalId ~= "" and #animalId <= 64, "AnimalId invalido")
                     model.Name = "AnimalNoBioma"
                     model:SetAttribute("AnimalId", animalId)
@@ -1130,12 +1142,22 @@ local function createBiomeAnimals()
                     model:SetAttribute("DonoOriginalUserId", nil)
                     model:SetAttribute("EmTransito", nil)
                     local rate = template:GetAttribute("RendaPorSegundo")
-                    if type(rate) ~= "number" or rate ~= rate or rate < 0 or rate > 1000000 or rate % 1 ~= 0 then rate = 0 end
+                    if type(rate) ~= "number" or rate ~= rate or rate < 0 or rate > 1000000 or rate % 1 ~= 0 then
+                        rate = animalId == "Galinha" and 1 or 0
+                    end
+                    model:SetAttribute("RendaPorSegundo", rate)
                     local ordinal = perBiome[biome.name]
                     perBiome[biome.name] = ordinal + 1
-                    local x = ((ordinal % 5) - 2) * 14
-                    local zRange = math.max(1, biome.length - 40)
-                    local z = biome.startZ + 20 + ((ordinal * 37) % zRange)
+                    local x, z
+                    if animalId == "Galinha" and biome.name == "FLORESTA" then
+                        -- Centro do corredor, longe das decoracoes laterais e acessivel a pe.
+                        x = 0
+                        z = biome.startZ + biome.length / 2
+                    else
+                        x = ((ordinal % 5) - 2) * 14
+                        local zRange = math.max(1, biome.length - 40)
+                        z = biome.startZ + 20 + ((ordinal * 37) % zRange)
+                    end
                     local box, bounds = model:GetBoundingBox()
                     model:PivotTo(model:GetPivot() + Vector3.new(x - box.Position.X, 0.14 + bounds.Y/2 - box.Position.Y, z - box.Position.Z))
                     model.Parent = map
@@ -1327,6 +1349,14 @@ Players.PlayerRemoving:Connect(function(player)
     end
 end)
 for _, player in ipairs(Players:GetPlayers()) do assignBase(player) end
+
+-- Registra a galinha antes de gerar animais; falha aqui nao interrompe o restante do mapa.
+local chickenSetupOk, chickenSetupError = pcall(function()
+    return GalinhaProcedural.Ensure(ServerStorage)
+end)
+if not chickenSetupOk then
+    warn("[Galinha] Nao foi possivel registrar o modelo procedural: " .. tostring(chickenSetupError))
+end
 
 -- Spawna apenas modelos realmente configurados em ServerStorage e atualiza o registro touch-friendly.
 createBiomeAnimals()
