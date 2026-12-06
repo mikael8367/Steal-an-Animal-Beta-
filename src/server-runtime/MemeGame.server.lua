@@ -667,8 +667,21 @@ local function clearMount(session)
         end
     end
     session.partStates = nil
+    if session.character and session.character.Parent then
+        session.character:SetAttribute("MontadoEmAnimal", false)
+    end
+    local humanoid = session.humanoid
+    if humanoid and humanoid.Parent and session.autoRotate ~= nil then
+        humanoid.AutoRotate = session.autoRotate
+    end
     local model = session.model
-    if model then model.PrimaryPart = session.previousPrimaryPart end
+    if model then
+        if session.originalModelScale then
+            pcall(function() model:ScaleTo(session.originalModelScale) end)
+        end
+        model.PrimaryPart = session.previousPrimaryPart
+    end
+    session.originalModelScale = nil
 end
 
 local function releaseCapture(session)
@@ -716,12 +729,24 @@ local function makeRideable(session)
             if item:IsA("BasePart") then root = item break end
         end
     end
-    local riderRoot = session.character and session.character:FindFirstChild("HumanoidRootPart")
-    assert(root and riderRoot and riderRoot:IsA("BasePart"), "Modelo ou personagem sem parte principal")
+    local character = session.character
+    local riderRoot = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = session.humanoid
+    assert(root and riderRoot and riderRoot:IsA("BasePart") and humanoid, "Modelo ou personagem sem parte principal")
     session.previousPrimaryPart = model.PrimaryPart
     model.PrimaryPart = root
     session.partStates = {}
     session.mountWelds = {}
+
+    -- A galinha procedural ganha apenas um pequeno aumento visual; ScaleTo usa
+    -- o pivot do modelo, e o tamanho original e restaurado ao desmontar.
+    if GalinhaProcedural.IsGenerated(model) then
+        local scaleOk, originalScale = pcall(function() return model:GetScale() end)
+        if scaleOk and type(originalScale) == "number" then
+            session.originalModelScale = originalScale
+            pcall(function() model:ScaleTo(originalScale * 1.08) end)
+        end
+    end
     for _, item in ipairs(model:GetDescendants()) do
         if item:IsA("BasePart") then
             table.insert(session.partStates, {
@@ -744,12 +769,13 @@ local function makeRideable(session)
         end
     end
 
-    -- A galinha acompanha o personagem sem assento nem colisao; assim o Humanoid
-    -- continua usando movimento/virada/pulo normais, inclusive no thumbstick touch.
-    local humanoid = session.humanoid
+    -- O Humanoid continua andando com o controle padrão, sem usar Seat.
+    -- A pose visual é aplicada em cada cliente enquanto o atributo estiver ativo.
+    session.autoRotate = humanoid.AutoRotate
+    humanoid.AutoRotate = true
     humanoid.Sit = false
-    pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-    model:PivotTo(riderRoot.CFrame * CFrame.new(0, -1.4, 1.1))
+    local seatOffset = root.Size.Y * 0.5 + 0.95
+    model:PivotTo(riderRoot.CFrame * CFrame.new(0, -seatOffset, 0.45))
     local mountLink = Instance.new("WeldConstraint")
     mountLink.Name = "VinculoJogadorGalinha"
     mountLink.Part0 = root
@@ -757,13 +783,14 @@ local function makeRideable(session)
     mountLink.Parent = root
     session.mountLink = mountLink
 
-    -- A montagem participa da mesma assembly do personagem, portanto fica sob o
-    -- network owner normal do jogador e nao precisa de movimento manual pelo servidor.
+    -- A mesma assembly usa o network owner do jogador; controles padrao,
+    -- inclusive o thumbstick Android, continuam sendo do Humanoid.
     local ownershipOk, networkOwner = pcall(function()
         riderRoot:SetNetworkOwner(session.player)
         return riderRoot:GetNetworkOwner()
     end)
     assert(ownershipOk and networkOwner == session.player, "Nao foi possivel habilitar controles normais da montaria")
+    character:SetAttribute("MontadoEmAnimal", true)
 end
 
 local function inBiome(position, biome)
