@@ -1,9 +1,6 @@
 -- Mapa retangular com corredor largo e aberto, sem memes ou cercados.
 local Workspace = game:GetService("Workspace")
-local InsertService = game:GetService("InsertService")
 local MAP_NAME = "MapaReferenciaVisual"
-local REPLACEMENT_ASSET_ID = 104867315504872
-local REPLACEABLE_VISUAL_ATTRIBUTE = "ReplaceableMapVisual"
 local oldMap = Workspace:FindFirstChild(MAP_NAME)
 if oldMap then
     if not oldMap:IsA("Folder") then error("Nome reservado do mapa ocupado; nada foi removido") end
@@ -12,10 +9,6 @@ end
 local map = Instance.new("Folder")
 map.Name = MAP_NAME
 map.Parent = Workspace
-local function markReplaceableVisual(instance)
-    instance:SetAttribute(REPLACEABLE_VISUAL_ATTRIBUTE, true)
-    return instance
-end
 local function makePart(name, size, position, color, material, collide)
     local part = Instance.new("Part")
     part.Name = name
@@ -125,11 +118,11 @@ edge(Vector3.new(8,1,CORRIDOR_LENGTH+4),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+C
 -- Caminho visual da zona segura: livre de colisao e fora das esteiras.
 local pathColor = Color3.fromRGB(242, 227, 166)
 for _, side in ipairs({-1, 1}) do
-    markReplaceableVisual(makePart("FaixaZonaSegura", Vector3.new(1, 0.04, DEPTH-20), Vector3.new(side*28, 0.17, 0), pathColor, Enum.Material.SmoothPlastic, false))
+    makePart("FaixaZonaSegura", Vector3.new(1, 0.04, DEPTH-20), Vector3.new(side*28, 0.17, 0), pathColor, Enum.Material.SmoothPlastic, false)
 end
 local function biomeSign(text, z, color)
     -- A placa fica acima do arco para que ele nao atravesse as letras.
-    local board = markReplaceableVisual(makePart("PlacaBioma", Vector3.new(34, 6, 0.6), Vector3.new(0, 22.25, z), color, Enum.Material.SmoothPlastic, false))
+    local board = makePart("PlacaBioma", Vector3.new(34, 6, 0.6), Vector3.new(0, 22.25, z), color, Enum.Material.SmoothPlastic, false)
     for _, face in ipairs({Enum.NormalId.Front, Enum.NormalId.Back}) do
         local surface = Instance.new("SurfaceGui")
         surface.Name = "NomeBioma"
@@ -152,7 +145,7 @@ local function biomeSign(text, z, color)
     end
 end
 local function decoration(name, size, position, color, material)
-    return markReplaceableVisual(makePart(name, size, position, color, material or Enum.Material.SmoothPlastic, false))
+    return makePart(name, size, position, color, material or Enum.Material.SmoothPlastic, false)
 end
 -- Cenas laterais tematicas, todas sem colisao e fora do corredor central.
 -- A quantidade de conjuntos acompanha o comprimento de cada bioma.
@@ -1354,116 +1347,6 @@ end
 makeBelt("EsteiraParaOFundo", -BELT_OFFSET, -1)
 makeBelt("EsteiraParaOCorredor", BELT_OFFSET, 1)
 print("[MapaReferenciaVisual] Mapa, oito bases e duas esteiras criados.")
-
--- Calcula a caixa mundial sem reparentar peças: map é Folder, não Model.
-local function getWorldBounds(container)
-    local minX, minY, minZ = math.huge, math.huge, math.huge
-    local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
-    local count = 0
-    for _, part in ipairs(container:GetDescendants()) do
-        if part:IsA("BasePart") then
-            count += 1
-            local half = part.Size * 0.5
-            local cf = part.CFrame
-            local extentX = math.abs(cf.RightVector.X) * half.X + math.abs(cf.UpVector.X) * half.Y + math.abs(cf.LookVector.X) * half.Z
-            local extentY = math.abs(cf.RightVector.Y) * half.X + math.abs(cf.UpVector.Y) * half.Y + math.abs(cf.LookVector.Y) * half.Z
-            local extentZ = math.abs(cf.RightVector.Z) * half.X + math.abs(cf.UpVector.Z) * half.Y + math.abs(cf.LookVector.Z) * half.Z
-            local pos = part.Position
-            minX, maxX = math.min(minX, pos.X - extentX), math.max(maxX, pos.X + extentX)
-            minY, maxY = math.min(minY, pos.Y - extentY), math.max(maxY, pos.Y + extentY)
-            minZ, maxZ = math.min(minZ, pos.Z - extentZ), math.max(maxZ, pos.Z + extentZ)
-        end
-    end
-    if count == 0 then error("o mapa antigo não contém peças para alinhamento") end
-    return CFrame.new((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2),
-        Vector3.new(maxX - minX, maxY - minY, maxZ - minZ)
-end
-
--- Substitui somente a decoração antiga após o asset estar carregado e validado.
--- Piso, paredes de limite, bases, spawns, esteiras e sistemas de gameplay ficam intactos.
-local function installReplacementVisual()
-    local candidate
-    local ok, err = pcall(function()
-        candidate = InsertService:LoadAsset(REPLACEMENT_ASSET_ID)
-        if not candidate or not candidate:IsA("Model") then
-            error("o asset não retornou um Model")
-        end
-
-        -- Mantém o modelo fora do DataModel enquanto remove qualquer código embutido.
-        candidate.Parent = nil
-        local partCount = 0
-        for _, item in ipairs(candidate:GetDescendants()) do
-            if item:IsA("Script") or item:IsA("LocalScript") or item:IsA("ModuleScript") then
-                item:Destroy()
-            elseif item:IsA("BasePart") then
-                partCount += 1
-                item.Anchored = true
-                item.CanCollide = false
-                item.CanTouch = false
-                item.CanQuery = false
-                item:SetAttribute(REPLACEABLE_VISUAL_ATTRIBUTE, nil)
-            else
-                item:SetAttribute(REPLACEABLE_VISUAL_ATTRIBUTE, nil)
-            end
-        end
-        if partCount == 0 or partCount > 5000 then
-            error(("quantidade de peças inválida: %d"):format(partCount))
-        end
-
-        local _, sourceSize = candidate:GetBoundingBox()
-        if sourceSize.X < 0.1 or sourceSize.Z < 0.1 then
-            error("o asset não tem dimensões horizontais válidas")
-        end
-        -- Centraliza o modelo na arena principal, não no corredor alongado.
-        local targetFrame = CFrame.new(0, 0, 0)
-        local targetSize = Vector3.new(300, 1, 480)
-        local scale = math.min(targetSize.X / sourceSize.X, targetSize.Z / sourceSize.Z)
-        if scale ~= scale or scale < 0.05 or scale > 20 then
-            error(("escala fora do limite seguro: %s"):format(tostring(scale)))
-        end
-        local initialScale = candidate:GetScale()
-        if initialScale <= 0 then error("escala original do asset inválida") end
-        candidate:ScaleTo(initialScale * scale)
-
-        local scaledBoxFrame, scaledSize = candidate:GetBoundingBox()
-        local pivotToBox = candidate:GetPivot():ToObjectSpace(scaledBoxFrame)
-        local floorY = 0.14 -- topo das peças do piso quadriculado existente
-        local targetBoxFrame = CFrame.new(
-            targetFrame.Position.X,
-            floorY + scaledSize.Y / 2,
-            targetFrame.Position.Z
-        )
-        candidate:PivotTo(targetBoxFrame * pivotToBox:Inverse())
-        candidate.Name = "MapaVisualAsset104867315504872"
-        candidate.Parent = map
-        if candidate.Parent ~= map then
-            error("o modelo não foi anexado ao contêiner do mapa")
-        end
-
-        -- Só agora que o asset está pronto removemos as instâncias explicitamente marcadas.
-        local oldVisuals = {}
-        for _, item in ipairs(map:GetDescendants()) do
-            if item ~= candidate and item:GetAttribute(REPLACEABLE_VISUAL_ATTRIBUTE) == true then
-                table.insert(oldVisuals, item)
-            end
-        end
-        for _, item in ipairs(oldVisuals) do
-            if item.Parent then item:Destroy() end
-        end
-        print(("[MapaReferenciaVisual] Asset %d carregado (%.3f×); %d itens decorativos antigos removidos.")
-            :format(REPLACEMENT_ASSET_ID, scale, #oldVisuals))
-    end)
-
-    if not ok then
-        if candidate then
-            pcall(function() candidate:Destroy() end)
-        end
-        warn(("[MapaReferenciaVisual] Asset %d não aplicado; decoração e mapa antigos preservados: %s")
-            :format(REPLACEMENT_ASSET_ID, tostring(err)))
-    end
-end
-
-task.spawn(installReplacementVisual)
 
 -- Detector de movimento separado do gameplay.
 -- Requer AntiExploit como ModuleScript irmão, com a API Flag(player, reason).
