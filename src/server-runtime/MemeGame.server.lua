@@ -1,4 +1,4 @@
--- Mapa retangular com corredor largo e aberto, sem memes ou cercados.
+-- Arena com oito bases, sem corredor de entrada ou esteiras.
 local Workspace = game:GetService("Workspace")
 local MAP_NAME = "MapaReferenciaVisual"
 local oldMap = Workspace:FindFirstChild(MAP_NAME)
@@ -29,11 +29,9 @@ local grassA, grassB = Color3.fromRGB(159,218,88), Color3.fromRGB(171,228,99)
 local dirtA, dirtB = Color3.fromRGB(153,92,53), Color3.fromRGB(174,107,63)
 local rim = Color3.fromRGB(54,211,43)
 local WIDTH, DEPTH, TILE = 300, 480, 20
-local CORRIDOR_WIDTH, CORRIDOR_LENGTH = 140, 240
 local WALL_HEIGHT, WALL_THICKNESS = 16, 3
 -- Piso continuo, na mesma altura e com a mesma textura quadriculada.
 makePart("ArenaFoundation", Vector3.new(WIDTH,4,DEPTH), Vector3.new(0,-2,0), dirtA, Enum.Material.Ground, true)
-makePart("CorridorFoundation", Vector3.new(CORRIDOR_WIDTH,4,CORRIDOR_LENGTH), Vector3.new(0,-2,DEPTH/2+CORRIDOR_LENGTH/2), dirtA, Enum.Material.Ground, true)
 local function floorTiles(xStart, zStart, nx, nz, colorXOffset, colorZOffset)
     for ix=0,nx-1 do
         for iz=0,nz-1 do
@@ -43,8 +41,7 @@ local function floorTiles(xStart, zStart, nx, nz, colorXOffset, colorZOffset)
     end
 end
 floorTiles(-WIDTH/2,-DEPTH/2,WIDTH/TILE,DEPTH/TILE,0,0)
-floorTiles(-CORRIDOR_WIDTH/2,DEPTH/2,CORRIDOR_WIDTH/TILE,CORRIDOR_LENGTH/TILE,(WIDTH-CORRIDOR_WIDTH)/2/TILE,DEPTH/TILE)
--- Paredes de terra quadriculada; o fim do corredor nao tem parede.
+-- Paredes de terra quadriculada ao redor da arena.
 local function wall(horizontal, edge, length, start, clipStart, clipEnd)
     clipStart, clipEnd = clipStart or 0, clipEnd or 0
     for segment=0,length/TILE-1 do
@@ -64,27 +61,13 @@ wall(true,-DEPTH/2+WALL_THICKNESS/2,WIDTH,-WIDTH/2)
 -- Laterais encaixadas entre as paredes, sem pecas sobrepostas nos cantos.
 wall(false,-WIDTH/2+WALL_THICKNESS/2,DEPTH,-DEPTH/2,WALL_THICKNESS,WALL_THICKNESS)
 wall(false,WIDTH/2-WALL_THICKNESS/2,DEPTH,-DEPTH/2,WALL_THICKNESS,WALL_THICKNESS)
-local shoulder=(WIDTH-CORRIDOR_WIDTH)/2
-wall(true,DEPTH/2-WALL_THICKNESS/2,shoulder,-WIDTH/2)
-wall(true,DEPTH/2-WALL_THICKNESS/2,shoulder,CORRIDOR_WIDTH/2)
-wall(false,-CORRIDOR_WIDTH/2+WALL_THICKNESS/2,CORRIDOR_LENGTH,DEPTH/2)
-wall(false,CORRIDOR_WIDTH/2-WALL_THICKNESS/2,CORRIDOR_LENGTH,DEPTH/2)
--- Completa os dois cantos internos onde o corredor encontra a arena.
-for _, side in ipairs({-1,1}) do
-    for row=0,1 do
-        local color=row == 0 and dirtA or dirtB
-        makePart("CheckerDirtWall",Vector3.new(WALL_THICKNESS,8,WALL_THICKNESS),Vector3.new(side*(CORRIDOR_WIDTH/2-WALL_THICKNESS/2),(row+0.5)*8,DEPTH/2-WALL_THICKNESS/2),color,Enum.Material.SmoothPlastic,true)
-    end
-end
+wall(true,DEPTH/2-WALL_THICKNESS/2,WIDTH,-WIDTH/2)
 local function edge(size,pos) makePart("BrightGreenPerimeterRim",size,pos,rim,Enum.Material.SmoothPlastic,true) end
 local y=16.5
 edge(Vector3.new(WIDTH+8,1,8),Vector3.new(0,y,-DEPTH/2))
 edge(Vector3.new(8,1,DEPTH-8),Vector3.new(-WIDTH/2,y,0))
 edge(Vector3.new(8,1,DEPTH-8),Vector3.new(WIDTH/2,y,0))
-edge(Vector3.new(shoulder,1,8),Vector3.new(-WIDTH/2+shoulder/2-4,y,DEPTH/2))
-edge(Vector3.new(shoulder,1,8),Vector3.new(WIDTH/2-shoulder/2+4,y,DEPTH/2))
-edge(Vector3.new(8,1,CORRIDOR_LENGTH+4),Vector3.new(-CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2-2))
-edge(Vector3.new(8,1,CORRIDOR_LENGTH+4),Vector3.new(CORRIDOR_WIDTH/2,y,DEPTH/2+CORRIDOR_LENGTH/2-2))
+edge(Vector3.new(WIDTH+8,1,8),Vector3.new(0,y,DEPTH/2))
 -- Oito bases com dez vagas e coletores individuais. Animais serao criados depois.
 -- Os modelos futuros ficam em ServerStorage/ModelosAnimais e definem o atributo
 -- numerico inteiro RendaPorSegundo no proprio modelo armazenado no servidor.
@@ -418,33 +401,7 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 for _, player in ipairs(Players:GetPlayers()) do assignBase(player) end
 
--- Duas esteiras mais compactas entre o fundo e a entrada do corredor.
--- A superficie ancorada transporta por atrito; as setas sao animadas no cliente.
-local BELT_WIDTH, BELT_LENGTH, BELT_SPEED = 12, 380, 72
-local BELT_OFFSET = 14
-local beltColor = Color3.fromRGB(53, 61, 68)
-local arrowColor = Color3.fromRGB(250, 215, 75)
-local function arrowStroke(x1, z1, x2, z2, direction)
-    local dx, dz = x2 - x1, z2 - z1
-    local length = math.sqrt(dx * dx + dz * dz)
-    local stroke = makePart("SetaEsteira", Vector3.new(1.2, 0.08, length), Vector3.new((x1 + x2) / 2, 0.84, (z1 + z2) / 2), arrowColor, Enum.Material.SmoothPlastic, false)
-    stroke.CFrame = CFrame.new((x1 + x2) / 2, 0.84, (z1 + z2) / 2) * CFrame.Angles(0, math.atan2(dx, dz), 0)
-    stroke:SetAttribute("VelocidadeEsteira", BELT_SPEED)
-    stroke:SetAttribute("DirecaoEsteira", direction)
-end
-local function makeBelt(name, x, direction)
-    local belt = makePart(name, Vector3.new(BELT_WIDTH, 0.6, BELT_LENGTH), Vector3.new(x, 0.47, 0), beltColor, Enum.Material.Metal, true)
-    belt.CustomPhysicalProperties = PhysicalProperties.new(0.7, 1, 0, 100, 1)
-    belt.AssemblyLinearVelocity = Vector3.new(0, 0, direction * BELT_SPEED)
-    for z = -160, 120, 40 do
-        local startZ = z + (direction < 0 and 40 or 0)
-        arrowStroke(x - 4, startZ - direction * 4, x, startZ + direction * 4, direction)
-        arrowStroke(x + 4, startZ - direction * 4, x, startZ + direction * 4, direction)
-    end
-end
-makeBelt("EsteiraParaOFundo", -BELT_OFFSET, -1)
-makeBelt("EsteiraParaOCorredor", BELT_OFFSET, 1)
-print("[MapaReferenciaVisual] Mapa, oito bases e duas esteiras criados.")
+print("[MapaReferenciaVisual] Arena com oito bases criada.")
 
 -- Detector de movimento separado do gameplay.
 -- Requer AntiExploit como ModuleScript irmão, com a API Flag(player, reason).
@@ -546,19 +503,7 @@ while true do
 
 					-- Mantém os limites originais: tolerância de aceleração e salto vertical.
 					local teleportDistanceLimit = expectedSpeed * elapsed * 2 + 8
-					-- Tolerancia apenas perto das esteiras, incluindo entrada e saida.
-					local function nearBelt(pos)
-						return math.abs(math.abs(pos.X) - BELT_OFFSET) <= BELT_WIDTH / 2 + 4
-							and math.abs(pos.Z) <= BELT_LENGTH / 2 + 4
-							and pos.Y >= 0 and pos.Y <= 12
-					end
-					local beltNearby = nearBelt(guard.position) or nearBelt(root.Position)
 					local horizontalSpeedLimit, absoluteDistanceLimit = 75, 100
-					if beltNearby then
-						teleportDistanceLimit = teleportDistanceLimit + BELT_SPEED * elapsed
-						horizontalSpeedLimit = math.max(horizontalSpeedLimit, expectedSpeed + BELT_SPEED + 15)
-						absoluteDistanceLimit = math.max(absoluteDistanceLimit, teleportDistanceLimit + 10)
-					end
 					local impossibleTeleport = delta.Magnitude > absoluteDistanceLimit
 						or horizontalDistance > teleportDistanceLimit
 						or math.abs(delta.Y) > 30
