@@ -1,0 +1,366 @@
+name: Validar e publicar Meme Meadows
+
+on:
+  push:
+    branches:
+      - preparo-meme-meadows
+    paths:
+      - .github/PUBLISH_ROBLOX
+  workflow_dispatch:
+    inputs:
+      confirm_publish:
+        description: "Publicar no Roblox após validar o build?"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roblox-place-publish
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    name: Autorizar somente o gatilho explícito
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - name: Baixar o commit acionador
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Exigir branch e confirmação explícita
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          CONFIRM_PUBLISH: ${{ inputs.confirm_publish }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF_NAME" != "preparo-meme-meadows" ]]; then
+            echo "::error::Execução bloqueada: use somente a branch preparo-meme-meadows."
+            exit 1
+          fi
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$CONFIRM_PUBLISH" == "yes" ]]; then
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              echo "Publicação autorizada manualmente; validação ainda é obrigatória."
+            else
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              echo "Build e validação serão feitos; publicação não foi autorizada."
+            fi
+            exit 0
+          fi
+
+          if [[ "$EVENT_NAME" != "push" ]]; then
+            echo "::error::Evento não permitido."
+            exit 1
+          fi
+          if [[ "$BEFORE_SHA" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::Não foi possível provar que o marcador foi criado neste push."
+            exit 1
+          fi
+
+          changed="$(git diff --no-renames --name-status "$BEFORE_SHA" "$CURRENT_SHA")"
+          if [[ "$changed" != $'A\t.github/PUBLISH_ROBLOX' ]]; then
+            echo "::error::Push bloqueado: o único arquivo alterado deve ser a criação de .github/PUBLISH_ROBLOX."
+            exit 1
+          fi
+          if [[ "$(cat .github/PUBLISH_ROBLOX)" != "PUBLICAR MEME MEADOWS NO ROBLOX" ]]; then
+            echo "::error::Conteúdo do marcador não confere; nenhuma publicação será feita."
+            exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "Marcador novo, exato e isolado; publicação autorizada após validação."
+
+  build:
+    name: Extrair, compilar e validar a hierarquia Meme Meadows
+    needs: authorize
+    if: ${{ needs.authorize.result == 'success' && (needs.authorize.outputs.publish == 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Baixar a branch acionadora
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Verificar e extrair meme-meadows-publicar.zip
+        run: |
+          set -euo pipefail
+          test -s meme-meadows-publicar.zip || {
+            echo "::error::Falta meme-meadows-publicar.zip na raiz da branch preparo-meme-meadows."
+            exit 1
+          }
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import stat
+          import zipfile
+
+          archive = "meme-meadows-publicar.zip"
+          expected = {
+              "src/server/BaseManager.luau",
+              "src/server/BrainrotFactory.luau",
+              "src/server/Conveyor.luau",
+              "src/server/Economy.luau",
+              "src/server/Events.luau",
+              "src/server/Net.luau",
+              "src/server/Persistence.luau",
+              "src/server/State.luau",
+              "src/server/Steal.luau",
+              "src/server/WorldBuilder.luau",
+              "src/server/init.server.luau",
+              "src/shared/BrainrotData.luau",
+              "src/shared/Config.luau",
+              "src/client/Effects.client.luau",
+              "src/client/Hud.client.luau",
+          }
+          total = 0
+          with zipfile.ZipFile(archive) as bundle:
+              entries = [entry for entry in bundle.infolist() if not entry.is_dir()]
+              if not entries:
+                  raise SystemExit("O ZIP está vazio.")
+              names = set()
+              for entry in entries:
+                  name = entry.filename
+                  path = PurePosixPath(name)
+                  mode = entry.external_attr >> 16
+                  if "\\" in name or path.is_absolute() or ".." in path.parts or not path.parts:
+                      raise SystemExit(f"Caminho inseguro no ZIP: {name}")
+                  if stat.S_ISLNK(mode):
+                      raise SystemExit(f"Link simbólico não permitido no ZIP: {name}")
+                  names.add(path.as_posix())
+                  total += entry.file_size
+              if total > 200 * 1024 * 1024:
+                  raise SystemExit("O conteúdo descompactado excede 200 MiB.")
+              if "default.project.json" not in names:
+                  raise SystemExit("default.project.json precisa estar na raiz do ZIP.")
+              actual_sources = {name for name in names if name.endswith(".luau")}
+              if actual_sources != expected:
+                  missing = sorted(expected - actual_sources)
+                  extra = sorted(actual_sources - expected)
+                  raise SystemExit(f"Fontes Luau não correspondem ao projeto esperado; faltando={missing}; extras={extra}")
+              bundle.extractall("project")
+          PY
+          test -s project/default.project.json
+          python -m json.tool project/default.project.json > /dev/null
+          test -d project/src/server
+          test -d project/src/client
+          test -d project/src/shared
+
+      - name: Instalar Rojo 7.5.1
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-7.5.1-linux-x86_64.zip \
+            --output /tmp/rojo.zip
+          mkdir -p /tmp/rojo
+          unzip -q /tmp/rojo.zip -d /tmp/rojo
+          test -x /tmp/rojo/rojo
+          sudo install /tmp/rojo/rojo /usr/local/bin/rojo
+          rojo --version
+
+      - name: Compilar projeto com Rojo para XML
+        working-directory: project
+        run: |
+          set -euo pipefail
+          mkdir -p ../build
+          rojo build default.project.json --output ../build/game.rbxlx
+          test -s ../build/game.rbxlx
+
+      - name: Validar hierarquia, scripts e persistência
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          path = "build/game.rbxlx"
+          size = os.path.getsize(path)
+          if size > 10 * 1024 * 1024:
+              raise SystemExit(f"Build excede 10 MiB: {size} bytes")
+          root = ET.parse(path).getroot()
+          if root.tag != "roblox":
+              raise SystemExit(f"Raiz XML inesperada: {root.tag}")
+
+          def name_of(item):
+              props = item.find("./Properties")
+              node = props.find("./string[@name='Name']") if props is not None else None
+              return node.text if node is not None and node.text is not None else ""
+
+          def children_of(parent):
+              return sorted((item.attrib.get("class", ""), name_of(item)) for item in parent.findall("./Item"))
+
+          def require_children(parent, expected, label):
+              actual = children_of(parent)
+              if actual != sorted(expected):
+                  raise SystemExit(f"Hierarquia inesperada em {label}; esperado={sorted(expected)}; recebido={actual}")
+
+          def child(parent, class_name, name, label):
+              matches = [item for item in parent.findall("./Item")
+                         if item.attrib.get("class") == class_name and name_of(item) == name]
+              if len(matches) != 1:
+                  raise SystemExit(f"Esperado exatamente um {class_name} '{name}' em {label}; encontrados={len(matches)}")
+              return matches[0]
+
+          require_children(root, [
+              ("Lighting", "Lighting"),
+              ("ReplicatedStorage", "ReplicatedStorage"),
+              ("ServerScriptService", "ServerScriptService"),
+              ("SoundService", "SoundService"),
+              ("StarterPlayer", "StarterPlayer"),
+              ("Workspace", "Workspace"),
+          ], "DataModel")
+
+          replicated = child(root, "ReplicatedStorage", "ReplicatedStorage", "DataModel")
+          require_children(replicated, [("Folder", "Shared")], "ReplicatedStorage")
+          shared = child(replicated, "Folder", "Shared", "ReplicatedStorage")
+          require_children(shared, [("ModuleScript", "BrainrotData"), ("ModuleScript", "Config")], "ReplicatedStorage/Shared")
+
+          server_service = child(root, "ServerScriptService", "ServerScriptService", "DataModel")
+          require_children(server_service, [("Script", "Server")], "ServerScriptService")
+          server = child(server_service, "Script", "Server", "ServerScriptService")
+          server_modules = [
+              "BaseManager", "BrainrotFactory", "Conveyor", "Economy", "Events",
+              "Net", "Persistence", "State", "Steal", "WorldBuilder",
+          ]
+          require_children(server, [("ModuleScript", n) for n in server_modules], "ServerScriptService/Server")
+
+          starter = child(root, "StarterPlayer", "StarterPlayer", "DataModel")
+          require_children(starter, [("StarterPlayerScripts", "StarterPlayerScripts")], "StarterPlayer")
+          starter_scripts = child(starter, "StarterPlayerScripts", "StarterPlayerScripts", "StarterPlayer")
+          require_children(starter_scripts, [("Folder", "Client")], "StarterPlayer/StarterPlayerScripts")
+          client = child(starter_scripts, "Folder", "Client", "StarterPlayer/StarterPlayerScripts")
+          require_children(client, [("LocalScript", "Effects"), ("LocalScript", "Hud")], "StarterPlayer/StarterPlayerScripts/Client")
+
+          workspace = child(root, "Workspace", "Workspace", "DataModel")
+          require_children(workspace, [("Part", "Baseplate"), ("SpawnLocation", "SpawnLocation")], "Workspace")
+          for service in (child(root, "Lighting", "Lighting", "DataModel"),
+                          child(root, "SoundService", "SoundService", "DataModel"),
+                          child(root, "Workspace", "Workspace", "DataModel")):
+              if service.attrib.get("class") in ("Lighting", "SoundService"):
+                  require_children(service, [], name_of(service))
+
+          scripts = [item for item in root.iter("Item")
+                     if item.attrib.get("class") in ("Script", "LocalScript", "ModuleScript")]
+          sources = []
+          for item in scripts:
+              props = item.find("./Properties")
+              node = props.find("./string[@name='Source']") if props is not None else None
+              source = node.text or "" if node is not None else ""
+              if not source.strip():
+                  raise SystemExit(f"Script sem Source: {item.attrib.get('class')} {name_of(item)}")
+              sources.append(source)
+          all_source = "\n".join(sources)
+          tokens = ["DataStoreService", "UpdateAsync", "PlayerAdded", "PlayerRemoving", "BindToClose"]
+          missing = [token for token in tokens if token not in all_source]
+          if missing:
+              raise SystemExit("Marcadores de persistência ausentes: " + ", ".join(missing))
+
+          print(f"Hierarquia exata e scripts do projeto validados; persistência detectada; build XML: {size} bytes.")
+          PY
+
+      - name: Guardar build aprovado
+        uses: actions/upload-artifact@v4
+        with:
+          name: meme-meadows-validated-build
+          path: build/game.rbxlx
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publicar destino configurado no Roblox Open Cloud
+    needs: [authorize, build]
+    if: ${{ needs.authorize.outputs.publish == 'true' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Baixar somente o build validado
+        uses: actions/download-artifact@v4
+        with:
+          name: meme-meadows-validated-build
+          path: build
+
+      - name: Verificar configuração Open Cloud
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$ROBLOX_API_KEY" || { echo "::error::Secret ROBLOX_API_KEY não configurado."; exit 1; }
+          [[ "$ROBLOX_UNIVERSE_ID" =~ ^[0-9]+$ ]] || { echo "::error::ROBLOX_UNIVERSE_ID ausente ou inválido."; exit 1; }
+          [[ "$ROBLOX_PLACE_ID" =~ ^[0-9]+$ ]] || { echo "::error::ROBLOX_PLACE_ID ausente ou inválido."; exit 1; }
+          test -s build/game.rbxlx
+
+      - name: Publicar e confirmar HTTP e versão
+        id: publish
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          http_code="$(curl --silent --show-error \
+            --output "$response_file" \
+            --write-out "%{http_code}" \
+            --connect-timeout 20 \
+            --max-time 300 \
+            --request POST \
+            "https://apis.roblox.com/universes/v1/$ROBLOX_UNIVERSE_ID/places/$ROBLOX_PLACE_ID/versions?versionType=Published" \
+            --header "x-api-key: $ROBLOX_API_KEY" \
+            --header "Content-Type: application/xml" \
+            --header "Accept: application/json" \
+            --data-binary "@build/game.rbxlx")"
+          if [[ "$http_code" != "200" ]]; then
+            echo "::error::Roblox recusou a publicação (HTTP $http_code); o corpo da resposta foi omitido dos logs."
+            exit 1
+          fi
+          version="$(python - "$response_file" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as response:
+              data = json.load(response)
+          version = data.get("versionNumber")
+          if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+              raise SystemExit("HTTP 200 sem versionNumber inteiro positivo.")
+          print(version)
+          PY
+          )"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Publicação confirmada: HTTP $http_code; versão $version."
+
+      - name: Resumo da publicação
+        if: success()
+        env:
+          PUBLISHED_VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          {
+            echo "## Meme Meadows publicado"
+            echo ""
+            echo "- Versão Roblox: $PUBLISHED_VERSION"
+            echo "- Branch/commit: ${GITHUB_REF_NAME} / ${GITHUB_SHA}"
+            echo "- Build XML: build/game.rbxlx"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish_skipped:
+    name: Build validado, sem autorização de publicação
+    needs: [authorize, build]
+    if: ${{ needs.authorize.result == 'success' && needs.build.result == 'success' && needs.authorize.outputs.publish != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Registrar resultado
+        run: echo "Build validado e guardado; publicação não executada porque não houve confirmação manual yes."
