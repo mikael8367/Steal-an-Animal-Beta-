@@ -1,9 +1,9 @@
-name: Criar copia de teste do lugar
+name: Inspecionar novo mapa sem publicar
 on:
   workflow_dispatch:
     inputs:
       confirm_publish:
-        description: 'yes cria uma cópia de teste; não modifica nem publica o lugar original'
+        description: 'yes executa teste temporário, não salva nem publica o lugar'
         required: true
         default: 'no'
         type: choice
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
-      - name: Criar copia isolada do lugar
+      - name: Testar ativo em sessão temporária
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
@@ -28,10 +28,20 @@ jobs:
           if not key or not universe.isdigit() or not place.isdigit():
               sys.exit('Chave, universo ou lugar ausente/inválido')
           base='https://apis.roblox.com/cloud/v2/'
-          script='''local service=game:GetService("AssetService")
-          local ok, result=pcall(function() return service:CreatePlaceAsync("Mapa 3D - teste",game.PlaceId,"Copia isolada para testar o mapa 3D, sem alterar o mapa original") end)
-          if not ok then return "CREATE_FAILED: " .. tostring(result) end
-          return "CREATE_OK placeId=" .. tostring(result)'''
+          script='''local insert=game:GetService("InsertService")
+          local ok,result=pcall(function() return insert:LoadAsset(129845688286748) end)
+          if not ok then return "LOAD_FAILED: "..tostring(result) end
+          local parts,scripts,meshes=0,0,0
+          local top,details={},{}
+          for _,o in ipairs(result:GetChildren()) do table.insert(top,o.ClassName..":"..o.Name) end
+          for _,o in ipairs(result:GetDescendants()) do
+              if o:IsA("BasePart") then parts+=1; if o:IsA("MeshPart") then meshes+=1 end; if #details<12 then table.insert(details,o.ClassName..":"..o.Name..":"..tostring(o.Size)..":"..tostring(o.Position)) end end
+              if o:IsA("LuaSourceContainer") then scripts+=1 end
+          end
+          if parts==0 then result:Destroy(); return "LOAD_FAILED: nenhum objeto 3D" end
+          local cf,size=result:GetBoundingBox()
+          local summary="LOAD_OK parts="..parts.." meshes="..meshes.." scripts="..scripts.." bounds="..tostring(size).." center="..tostring(cf.Position).." top="..table.concat(top," | ").." details="..table.concat(details," | ")
+          result:Destroy(); return summary'''
           def request(url, data=None):
               req=urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None, headers={'x-api-key':key,'Content-Type':'application/json'})
               try:
@@ -53,7 +63,7 @@ jobs:
               if state not in ('QUEUED','RUNNING','PROCESSING','STATE_UNSPECIFIED',''):
                   print('Resultado:',json.dumps(result.get('output',{}),ensure_ascii=False))
                   if result.get('error'): print('Erro:',json.dumps(result['error'],ensure_ascii=False)); sys.exit(1)
-                  if 'CREATE_OK' not in json.dumps(result.get('output',{})):
+                  if 'LOAD_OK' not in json.dumps(result.get('output',{})):
                       sys.exit('Teste não confirmou carregamento')
                   sys.exit(0)
           sys.exit('Teste não terminou no tempo esperado')
