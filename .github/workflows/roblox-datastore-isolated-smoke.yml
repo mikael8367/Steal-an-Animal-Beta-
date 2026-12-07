@@ -1,0 +1,134 @@
+name: Roblox DataStore isolated smoke test
+
+on:
+  push:
+    branches:
+      - preparo-meme-meadows
+    paths:
+      - .github/workflows/roblox-datastore-isolated-smoke.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Open Cloud DataStore isolated CRUD
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+      ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+      GH_RUN_ID: ${{ github.run_id }}
+      GH_RUN_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - name: Exercise isolated Roblox DataStore and clean up
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          import random
+          import sys
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          api_key = os.environ.get("ROBLOX_API_KEY", "")
+          universe = os.environ.get("ROBLOX_UNIVERSE_ID", "")
+          if not api_key or not universe.isdigit():
+              print("Required Roblox API secret(s) are missing or invalid; values were not printed.", file=sys.stderr)
+              raise SystemExit(2)
+
+          run = os.environ["GH_RUN_ID"]
+          attempt = os.environ["GH_RUN_ATTEMPT"]
+          # Both IDs are unique to this workflow attempt; no player-profile key is used.
+          store = f"toqi-smoke-{run}-{attempt}"
+          scope = f"toqi-smoke-{run}-{attempt}"
+          entry = f"smoke-{run}-{attempt}"
+          root = "https://apis.roblox.com/cloud/v2/universes/" + universe
+          path = "/data-stores/" + urllib.parse.quote(store, safe="") + "/scopes/" + urllib.parse.quote(scope, safe="")
+          entry_path = path + "/entries/" + urllib.parse.quote(entry, safe="")
+          created = False
+          retries_seen = 0
+
+          def request(method, suffix, body=None, query=None, retry=True):
+              global retries_seen
+              url = root + suffix
+              if query:
+                  url += "?" + urllib.parse.urlencode(query)
+              data = None if body is None else json.dumps(body, separators=(",", ":")).encode()
+              headers = {"x-api-key": api_key, "Accept": "application/json"}
+              if data is not None:
+                  headers["Content-Type"] = "application/json"
+              for n in range(5):
+                  req = urllib.request.Request(url, data=data, headers=headers, method=method)
+                  try:
+                      with urllib.request.urlopen(req, timeout=25) as resp:
+                          raw = resp.read()
+                          payload = json.loads(raw) if raw else {}
+                          return resp.status, payload
+                  except urllib.error.HTTPError as exc:
+                      status = exc.code
+                      # Never print response bodies or request headers (they may contain sensitive data).
+                      if retry and status in (429, 500, 502, 503, 504) and n < 4:
+                          retries_seen += 1
+                          time.sleep(min(12, (2 ** n) + random.random()))
+                          continue
+                      return status, {}
+                  except (urllib.error.URLError, TimeoutError, OSError):
+                      if retry and n < 4:
+                          retries_seen += 1
+                          time.sleep(min(12, (2 ** n) + random.random()))
+                          continue
+                      return 0, {}
+              return 0, {}
+
+          def require(label, status, expected, payload):
+              if status not in expected:
+                  print(f"FAIL {label}: HTTP {status or 'transport error'} (response body withheld)", file=sys.stderr)
+                  raise RuntimeError(label)
+              return payload
+
+          failure = None
+          try:
+              status, payload = request("POST", path + "/entries", {"value": 731942}, {"id": entry})
+              require("Set/Create", status, (200, 201), payload)
+              created = True
+              print("PASS Set/Create (unique temporary DataStore entry)")
+
+              status, payload = request("GET", entry_path)
+              require("Get after Set", status, (200,), payload)
+              if payload.get("value") != 731942:
+                  raise RuntimeError("Get after Set returned an unexpected value")
+              print("PASS Get after Set")
+
+              status, payload = request("PATCH", entry_path, {"value": 731943})
+              require("Update", status, (200,), payload)
+              if payload.get("value") != 731943:
+                  raise RuntimeError("Update returned an unexpected value")
+              print("PASS Update")
+
+              status, payload = request("GET", entry_path)
+              require("Get after Update", status, (200,), payload)
+              if payload.get("value") != 731943:
+                  raise RuntimeError("Get after Update returned an unexpected value")
+              print("PASS Get after Update")
+          except Exception as exc:
+              failure = str(exc)
+          finally:
+              # Delete only this generated key. Roblox marks deleted entries for deletion.
+              status, _ = request("DELETE", entry_path)
+              if status in (200, 202, 204, 404):
+                  print("PASS Cleanup (unique test entry deleted or absent)")
+              else:
+                  print(f"FAIL Cleanup: HTTP {status or 'transport error'}; isolated key may need manual removal", file=sys.stderr)
+                  failure = failure or "cleanup failed"
+
+          print(f"Retry attempts used for transient Open Cloud failures: {retries_seen}")
+          if failure:
+              raise SystemExit(1)
+          print("PASS All Open Cloud DataStore checks. This does not execute server-side Luau DataStoreService.")
+          PY
