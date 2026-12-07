@@ -29,7 +29,7 @@ jobs:
               sys.exit('Chave, universo ou lugar ausente/inválido')
           base='https://apis.roblox.com/cloud/v2/'
           script='''local insert=game:GetService("InsertService")
-          local ok,result=pcall(function() return insert:LoadAsset(129845688286748) end)
+          local ok,result=pcall(function() return insert:LoadAsset(101491434169003) end)
           if not ok then return "LOAD_FAILED: "..tostring(result) end
           local parts,scripts,meshes=0,0,0
           local top,details={},{}
