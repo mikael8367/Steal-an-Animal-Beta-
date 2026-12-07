@@ -1,9 +1,9 @@
-name: Testar carregamento do mapa sem publicar
+name: Criar copia de teste do lugar
 on:
   workflow_dispatch:
     inputs:
       confirm_publish:
-        description: 'yes executa teste temporário, não salva nem publica o lugar'
+        description: 'yes cria uma cópia de teste; não modifica nem publica o lugar original'
         required: true
         default: 'no'
         type: choice
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
-      - name: Testar ativo em sessão temporária
+      - name: Criar copia isolada do lugar
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
@@ -28,22 +28,10 @@ jobs:
           if not key or not universe.isdigit() or not place.isdigit():
               sys.exit('Chave, universo ou lugar ausente/inválido')
           base='https://apis.roblox.com/cloud/v2/'
-          script='''local insert=game:GetService("InsertService")
-          local ok, result=pcall(function() return insert:LoadAsset(104867315504872) end)
-          if not ok then return "LOAD_FAILED: " .. tostring(result) end
-          local parts=0
-          local meshes=0
-          local details={}
-          for _, object in ipairs(result:GetDescendants()) do
-              if object:IsA("BasePart") then
-                  parts += 1
-                  if object:IsA("MeshPart") then meshes += 1 end
-                  if #details < 12 then table.insert(details, object.ClassName .. ":" .. object.Name .. ":" .. tostring(object.Size)) end
-              end
-          end
-          local summary="LOAD_OK parts="..parts.." meshes="..meshes.." details="..table.concat(details," | ")
-          result:Destroy()
-          return summary'''
+          script='''local service=game:GetService("AssetService")
+          local ok, result=pcall(function() return service:CreatePlaceAsync("Mapa 3D - teste",game.PlaceId,"Copia isolada para testar o mapa 3D, sem alterar o mapa original") end)
+          if not ok then return "CREATE_FAILED: " .. tostring(result) end
+          return "CREATE_OK placeId=" .. tostring(result)'''
           def request(url, data=None):
               req=urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None, headers={'x-api-key':key,'Content-Type':'application/json'})
               try:
@@ -65,7 +53,7 @@ jobs:
               if state not in ('QUEUED','RUNNING','PROCESSING','STATE_UNSPECIFIED',''):
                   print('Resultado:',json.dumps(result.get('output',{}),ensure_ascii=False))
                   if result.get('error'): print('Erro:',json.dumps(result['error'],ensure_ascii=False)); sys.exit(1)
-                  if 'LOAD_OK' not in json.dumps(result.get('output',{})):
+                  if 'CREATE_OK' not in json.dumps(result.get('output',{})):
                       sys.exit('Teste não confirmou carregamento')
                   sys.exit(0)
           sys.exit('Teste não terminou no tempo esperado')
