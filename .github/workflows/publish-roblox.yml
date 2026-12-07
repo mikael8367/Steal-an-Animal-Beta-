@@ -1,75 +1,72 @@
-name: Publicar no Roblox
+name: Testar carregamento do mapa sem publicar
 on:
   workflow_dispatch:
     inputs:
       confirm_publish:
-        description: 'Nesta cópia: yes envia apenas o modelo de teste, sem publicar o jogo'
+        description: 'yes executa teste temporário, não salva nem publica o lugar'
         required: true
         default: 'no'
         type: choice
-        options:
-          - 'no'
-          - 'yes'
+        options: ['no', 'yes']
 permissions:
   contents: read
 jobs:
-  upload_model_test:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/teste-upload-mapa-2026-12-06' && inputs.confirm_publish == 'yes' }}
+  test_asset:
+    if: github.ref == 'refs/heads/teste-upload-mapa-2026-12-06' && inputs.confirm_publish == 'yes'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 7
     steps:
-      - uses: actions/checkout@v4
-      - name: Upload isolado de modelo
+      - name: Testar ativo em sessão temporária
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
-        shell: bash
+          UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
         run: |
-          set -euo pipefail
-          test -n "$ROBLOX_API_KEY" && test -n "$ROBLOX_UNIVERSE_ID" || { echo 'Credenciais necessárias não configuradas'; exit 1; }
-          test -s mapa-brainrot-atualizado.glb || { echo 'Modelo não encontrado'; exit 1; }
-          dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
-          curl --fail --silent --show-error --get --data-urlencode "universeIds=$ROBLOX_UNIVERSE_ID" https://games.roblox.com/v1/games > "$dir/game.json"
-          python3 - "$dir/game.json" "$dir/request.json" "$ROBLOX_UNIVERSE_ID" <<'PY'
-          import json,sys
-          with open(sys.argv[1]) as f: data=json.load(f)
-          games=data.get('data', data.get('games', []))
-          game=next((g for g in games if str(g.get('id',g.get('universeId','')))==sys.argv[3]),None)
-          if not game: raise SystemExit('Jogo não encontrado pela API pública; sem upload.')
-          creator=game.get('creator',{})
-          kind=creator.get('type',game.get('creatorType'))
-          cid=creator.get('id',game.get('creatorId'))
-          field={'User':'userId','Group':'groupId'}.get(kind)
-          if not field or not cid: raise SystemExit('Não foi possível identificar o dono; sem upload.')
-          with open(sys.argv[2],'w') as f: json.dump({'assetType':'Model','displayName':'Mapa Brainrot - teste','description':'Teste isolado; fonte Printables Y5HI5LOW5.','creationContext':{'creator':{field:str(cid)}}},f)
+          python3 - <<'PY'
+          import os, json, time, urllib.request, urllib.error, re, sys
+          key=os.environ.get('ROBLOX_API_KEY',''); universe=os.environ.get('UNIVERSE_ID',''); place=os.environ.get('PLACE_ID','')
+          if not key or not universe.isdigit() or not place.isdigit():
+              sys.exit('Chave, universo ou lugar ausente/inválido')
+          base='https://apis.roblox.com/cloud/v2/'
+          script='''local insert=game:GetService("InsertService")
+          local ok, result=pcall(function() return insert:LoadAsset(104867315504872) end)
+          if not ok then return "LOAD_FAILED: " .. tostring(result) end
+          local parts=0
+          local meshes=0
+          local details={}
+          for _, object in ipairs(result:GetDescendants()) do
+              if object:IsA("BasePart") then
+                  parts += 1
+                  if object:IsA("MeshPart") then meshes += 1 end
+                  if #details < 12 then table.insert(details, object.ClassName .. ":" .. object.Name .. ":" .. tostring(object.Size)) end
+              end
+          end
+          local summary="LOAD_OK parts="..parts.." meshes="..meshes.." details="..table.concat(details," | ")
+          result:Destroy()
+          return summary'''
+          def request(url, data=None):
+              req=urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None, headers={'x-api-key':key,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as r: return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print('Roblox HTTP',e.code)
+                  text=e.read().decode('utf-8','replace')[:1500].replace(key,'[REMOVIDO]')
+                  print(text)
+                  sys.exit(1)
+          result=request(base+f'universes/{universe}/places/{place}/luau-execution-session-tasks',{'script':script,'timeout':'90s'})
+          path=result.get('path','')
+          if not re.fullmatch(r'universes/\d+/places/\d+/versions/\d+/luau-execution-sessions/[A-Za-z0-9_-]+/tasks/[A-Za-z0-9_-]+', path):
+              print('Resposta sem caminho de tarefa válido:', json.dumps(result).replace(key,'[REMOVIDO]')); sys.exit(1)
+          print('Tarefa de teste criada')
+          for _ in range(36):
+              time.sleep(5)
+              result=request(base+path+'?view=FULL')
+              state=result.get('state',''); print('Estado:',state,flush=True)
+              if state not in ('QUEUED','RUNNING','PROCESSING','STATE_UNSPECIFIED',''):
+                  print('Resultado:',json.dumps(result.get('output',{}),ensure_ascii=False))
+                  if result.get('error'): print('Erro:',json.dumps(result['error'],ensure_ascii=False)); sys.exit(1)
+                  if 'LOAD_OK' not in json.dumps(result.get('output',{})):
+                      sys.exit('Teste não confirmou carregamento')
+                  sys.exit(0)
+          sys.exit('Teste não terminou no tempo esperado')
           PY
-          code=$(curl --silent --show-error --output "$dir/create.json" --write-out '%{http_code}' --request POST https://apis.roblox.com/assets/v1/assets --header "x-api-key: $ROBLOX_API_KEY" --form "request=<${dir}/request.json" --form 'fileContent=@mapa-brainrot-atualizado.glb;type=model/gltf-binary')
-          if [ "$code" != 200 ] && [ "$code" != 201 ]; then echo "Falha no envio do modelo. HTTP $code"; exit 1; fi
-          op=$(python3 - "$dir/create.json" <<'PY'
-          import json,sys,re
-          with open(sys.argv[1]) as f: d=json.load(f)
-          p=d.get('path','')
-          if not re.fullmatch(r'operations/[A-Za-z0-9_-]+',p): raise SystemExit('Resposta sem identificador de operação válido; não reenviar sem verificar.')
-          print(p)
-          PY
-          )
-          echo "Operação: $op"
-          for i in $(seq 1 36); do
-            code=$(curl --silent --show-error --output "$dir/status.json" --write-out '%{http_code}' "https://apis.roblox.com/assets/v1/$op" --header "x-api-key: $ROBLOX_API_KEY")
-            [ "$code" = 200 ] || { echo "Falha ao consultar operação. HTTP $code"; exit 1; }
-            result=$(python3 - "$dir/status.json" <<'PY'
-          import json,sys
-          with open(sys.argv[1]) as f: d=json.load(f)
-          if not d.get('done'): print('PENDENTE')
-          elif d.get('error'): raise SystemExit('O Roblox recusou o processamento: '+json.dumps(d['error']))
-          else:
-              asset=(d.get('response') or {}).get('assetId')
-              if not asset: raise SystemExit('Operação concluída sem ID; verificar antes de reenviar.')
-              print('ASSET '+str(asset))
-          PY
-            )
-            if [ "$result" != PENDENTE ]; then echo "$result"; exit 0; fi
-            sleep 5
-          done
-          echo 'Operação ainda pendente; verificar ID acima antes de reenviar.'
-          exit 1
