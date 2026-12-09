@@ -1,310 +1,43 @@
-name: Publicar no Roblox
-
+name: Atualizar descricao Roblox
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       confirm_publish:
-        description: "Confirma que deseja publicar a versão atual da branch main no Roblox?"
+        description: Executar alteração de descrição
         required: true
         type: choice
         options:
-          - "no"
-          - "yes"
-        default: "no"
-
+          - 'no'
+          - 'yes'
+        default: 'no'
 permissions:
   contents: read
-
-concurrency:
-  group: roblox-place-publish
-  cancel-in-progress: false
-
 jobs:
-  build:
-    name: Validar e compilar com Rojo
+  descricao:
+    if: ${{ github.event.inputs.confirm_publish == 'yes' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Baixar código do repositório
-        uses: actions/checkout@v4
-
-      - name: Instalar Rojo 7.5.1
-        run: |
-          curl --fail --location --silent --show-error \
-            https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-7.5.1-linux-x86_64.zip \
-            --output /tmp/rojo.zip
-          mkdir -p /tmp/rojo
-          unzip -q /tmp/rojo.zip -d /tmp/rojo
-          test -x /tmp/rojo/rojo
-          sudo install /tmp/rojo/rojo /usr/local/bin/rojo
-          rojo --version
-
-      - name: Verificar configuração Rojo
-        run: |
-          python -m json.tool default.project.json > /dev/null
-          test -d src/server-runtime
-          test -f src/server-runtime/Main.server.lua
-          test -d src/client-runtime
-          test -f src/client-runtime/Main.client.lua
-
-      - name: Gerar arquivo do jogo
-        run: |
-          mkdir -p build
-          rojo build default.project.json --output build/game.rbxlx
-          test -s build/game.rbxlx
-
-      - name: Validar hierarquia Roblox e mapa
+      - name: Atualizar somente a descrição do jogo
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
         run: |
           python - <<'PY'
-          import os
-          import xml.etree.ElementTree as ET
-
-          path = "build/game.rbxlx"
-          size = os.path.getsize(path)
-          if size > 10 * 1024 * 1024:
-              raise SystemExit(f"Arquivo excede 10 MiB: {size} bytes")
-
-          root = ET.parse(path).getroot()
-          if root.tag != "roblox":
-              raise SystemExit(f"Raiz XML inesperada: {root.tag}")
-
-          def named_child(parent, class_name, name):
-              for item in parent.findall("./Item"):
-                  if item.attrib.get("class") != class_name:
-                      continue
-                  props = item.find("./Properties")
-                  if props is None:
-                      continue
-                  node = props.find("./string[@name='Name']")
-                  if node is not None and node.text == name:
-                      return item
-              return None
-
-          server = root.find("./Item[@class='ServerScriptService']")
-          if server is None:
-              raise SystemExit("ServerScriptService não existe na raiz do DataModel.")
-
-          builder = named_child(server, "Script", "Main")
-          if builder is None:
-              raise SystemExit("Script Main não está dentro de ServerScriptService.")
-
-          props = builder.find("./Properties")
-          source_node = props.find("./string[@name='Source']") if props is not None else None
-          source = source_node.text if source_node is not None and source_node.text else ""
-          required = [
-              "ArenaSpawn",
-              "Instance.new",
-              "MessagingService:SubscribeAsync",
-              "TeleportService:TeleportAsync",
-              "roube-meme-live-update",
-              "AdminGlobalAnnouncement",
-              "mais9999250",
-              "alerandrosilva1",
-              "roube-meme-global-announcement",
-              "FilterStringAsync",
-              "PublishAsync",
-              "lastRemoteCallAt",
-              "lastUnauthorizedLogAt",
-              "REMOTE_CALL_INTERVAL",
-              "UserId",
-              "AntiExploit",
-              "UNAUTHORIZED_ATTEMPTS_TO_CONFIRM",
-          ]
-          missing = [token for token in required if token not in source]
-          if missing:
-              raise SystemExit("Builder incompleto; faltando no Source: " + ", ".join(missing))
-
-          if root.find("./Item[@class='Workspace']") is None:
-              raise SystemExit("Workspace não existe como serviço no DataModel.")
-
-          starter_player = root.find("./Item[@class='StarterPlayer']")
-          scripts = starter_player.find("./Item[@class='StarterPlayerScripts']") if starter_player is not None else None
-          client_script = named_child(scripts, "LocalScript", "Main") if scripts is not None else None
-          if client_script is None:
-              raise SystemExit("LocalScript Main não está dentro de StarterPlayerScripts.")
-          client_props = client_script.find("./Properties")
-          client_source_node = client_props.find("./string[@name='Source']") if client_props is not None else None
-          client_source = client_source_node.text if client_source_node is not None and client_source_node.text else ""
-          client_required = ["AdminOpenButton", "AdminPanel", "GlobalAnnouncement", "mais9999250", "alerandrosilva1", "FireServer"]
-          moderation_required = ["AdminModeration", "MODERAÇÃO DE JOGADORES", "ModerationTarget", "ModerationReason", "BanDuration", "KickPlayer", "BanPlayer", "UnbanUserId", "UnbanPlayer", "UnbanAsync", "ApplyToUniverse", "MODERATION_REQUEST_INTERVAL", "FireServer"]
-          if "AntiExploit.IsProtectedAdmin(target)" not in source:
-              raise SystemExit("Moderação não protege administradores de falhas temporárias de consulta.")
-          moderation_missing = [token for token in moderation_required if token not in source and token not in client_source]
-          if moderation_missing:
-              raise SystemExit("Moderação administrativa incompleta; faltando: " + ", ".join(moderation_missing))
-          client_missing = [token for token in client_required if token not in client_source]
-          if client_missing:
-              raise SystemExit("Painel cliente incompleto; faltando: " + ", ".join(client_missing))
-
-          anti_module = named_child(server, "ModuleScript", "AntiExploit")
-          if anti_module is None:
-              raise SystemExit("ModuleScript AntiExploit não foi incluído no servidor.")
-          anti_props = anti_module.find("./Properties")
-          anti_node = anti_props.find("./string[@name='Source']") if anti_props is not None else None
-          anti_source = anti_node.text if anti_node is not None and anti_node.text else ""
-          anti_required = ["RoubeMeme_AntiExploit_BanHistory_v1", "GetDataStore", "UpdateAsync", "Players:BanAsync", "GetUserIdFromNameAsync", "ADMIN_USER_IDS", "PROTECTED_ADMIN_NAMES", "resolveAdminUserId", "IsAdmin", "IsProtectedAdmin", "mais9999250", "alerandrosilva1", "86400", "604800", "ApplyToUniverse", "ExcludeAltAccounts"]
-          anti_missing = [token for token in anti_required if token not in anti_source]
-          if anti_missing:
-              raise SystemExit("Módulo AntiExploit incompleto; faltando: " + ", ".join(anti_missing))
-
-          meme_game = named_child(server, "Script", "MemeGame")
-          if meme_game is None:
-              raise SystemExit("Script MemeGame não foi incluído no servidor.")
-          game_props = meme_game.find("./Properties")
-          game_node = game_props.find("./string[@name='Source']") if game_props is not None else None
-          game_source = game_node.text if game_node is not None and game_node.text else ""
-          game_required = ["AntiExploit.Flag", "horizontalSpeed", "horizontalDistance", "teleportDistanceLimit", "impossibleTeleport", "impossibleFlight", "airborneSince", "airStartY", "upwardTime", "hoverTime", "FloorMaterial", "MapaReferenciaVisual", "GrassCheckerTile", "ArenaFoundation", "Arena com oito bases criada"]
-          game_missing = [token for token in game_required if token not in game_source]
-          if game_missing:
-              raise SystemExit("Proteção de gameplay incompleta; faltando: " + ", ".join(game_missing))
-
-          for item in root.findall("./Item"):
-              if item.attrib.get("class") == "Script":
-                  props = item.find("./Properties")
-                  name_node = props.find("./string[@name='Name']") if props is not None else None
-                  if name_node is not None and name_node.text in ("ServerScriptService", "Workspace"):
-                      raise SystemExit("Foi encontrado Script solto na raiz com nome de serviço.")
-
-          print(f"Hierarquia Roblox validada; builder, cliente, módulo anti-exploit e proteção de movimento e mapa encontrados. Build: {size} bytes.")
+          import json, os, urllib.request, urllib.error
+          u, p = os.environ['ROBLOX_UNIVERSE_ID'], os.environ['ROBLOX_PLACE_ID']
+          if u != '10780715088' or p != '96335221407506':
+              raise SystemExit('Destino não corresponde ao jogo solicitado')
+          description = 'Bem-vindo ao Steal a Mystery Egg! Explore o mapa, conheça as bases e acompanhe as novidades.\n\nO jogo está em desenvolvimento. Mais conteúdo vem por aí!'
+          url = f'https://apis.roblox.com/cloud/v2/universes/{u}/places/{p}?updateMask=description'
+          req = urllib.request.Request(url, data=json.dumps({'description':description}, ensure_ascii=False).encode('utf-8'), headers={'x-api-key':os.environ['ROBLOX_API_KEY'], 'Content-Type':'application/json'}, method='PATCH')
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  result = json.load(response)
+                  if response.status != 200 or result.get('description') != description:
+                      raise SystemExit('Resposta inesperada do Roblox')
+                  print('Descrição atualizada e confirmada pelo Roblox.')
+          except urllib.error.HTTPError as error:
+              print(f'Roblox recusou a alteração. HTTP {error.code}.')
+              raise SystemExit(1)
           PY
-
-      - name: Guardar build validado
-        uses: actions/upload-artifact@v4
-        with:
-          name: roblox-place-build
-          path: build/game.rbxlx
-          if-no-files-found: error
-          retention-days: 3
-
-  publish:
-    name: Publicar no Roblox Open Cloud
-    needs: build
-    if: ${{ inputs.confirm_publish == 'yes' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Baixar build validado
-        uses: actions/download-artifact@v4
-        with:
-          name: roblox-place-build
-          path: build
-
-      - name: Confirmar publicação de teste
-        run: echo "Publicação de teste autorizada pelo proprietário; este build contém o mapa sem memes."
-
-      - name: Verificar configurações de publicação
-        env:
-          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
-          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
-        run: |
-          test -n "$ROBLOX_API_KEY" || { echo "::error::Secret ROBLOX_API_KEY não configurado."; exit 1; }
-          [[ "$ROBLOX_UNIVERSE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_UNIVERSE_ID ausente ou inválido."; exit 1; }
-          [[ "$ROBLOX_PLACE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_PLACE_ID ausente ou inválido."; exit 1; }
-          # Não publique em outro jogo, mesmo que os segredos estejam configurados incorretamente.
-          [[ "$ROBLOX_UNIVERSE_ID" == "10780715088" && "$ROBLOX_PLACE_ID" == "96335221407506" ]] || { echo "::error::O destino configurado não corresponde ao jogo confirmado."; exit 1; }
-          test -s build/game.rbxlx
-
-      - name: Publicar lugar no Roblox
-        id: publish
-        env:
-          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
-          ROBLOX_PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
-        run: |
-          set -euo pipefail
-          response_file="$(mktemp)"
-          http_code="$(curl --silent --show-error \
-            --output "$response_file" \
-            --write-out "%{http_code}" \
-            --request POST \
-            "https://apis.roblox.com/universes/v1/$ROBLOX_UNIVERSE_ID/places/$ROBLOX_PLACE_ID/versions?versionType=Published" \
-            --header "x-api-key: $ROBLOX_API_KEY" \
-            --header "Content-Type: application/xml" \
-            --header "Accept: application/json" \
-            --data-binary "@build/game.rbxlx")"
-
-          if [[ "$http_code" != "200" ]]; then
-            echo "::error::Roblox recusou a publicação (HTTP $http_code)."
-            cat "$response_file"
-            exit 1
-          fi
-
-          version="$(python - "$response_file" <<'PY'
-          import json, sys
-          with open(sys.argv[1], encoding="utf-8") as f:
-              data = json.load(f)
-          version = data.get("versionNumber")
-          if version is None:
-              raise SystemExit("A resposta não contém versionNumber.")
-          print(version)
-          PY
-          )"
-
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Publicação concluída. Versão: $version"
-
-      - name: Avisar servidores ativos para migrar jogadores
-        env:
-          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          ROBLOX_UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
-          PUBLISHED_VERSION: ${{ steps.publish.outputs.version }}
-        run: |
-          set -euo pipefail
-          payload="$(python - <<'PY'
-          import json, os
-          print(json.dumps({
-              "topic": "roube-meme-live-update",
-              "message": os.environ["PUBLISHED_VERSION"]
-          }))
-          PY
-          )"
-
-          http_code="$(curl --silent --show-error \
-            --output /tmp/roblox-live-update-response.txt \
-            --write-out "%{http_code}" \
-            --request POST \
-            "https://apis.roblox.com/cloud/v2/universes/$ROBLOX_UNIVERSE_ID:publishMessage" \
-            --header "x-api-key: $ROBLOX_API_KEY" \
-            --header "Content-Type: application/json" \
-            --data "$payload")"
-
-          if [[ "$http_code" != "200" ]]; then
-            echo "::error::A versão foi publicada, mas o aviso aos servidores ativos falhou (HTTP $http_code)."
-            cat /tmp/roblox-live-update-response.txt
-            exit 1
-          fi
-
-          echo "Aviso enviado aos servidores ativos para migração à versão $PUBLISHED_VERSION."
-
-      - name: Resumo da publicação
-        if: success()
-        run: |
-          {
-            echo "## Publicação Roblox concluída"
-            echo ""
-            echo "- Versão publicada: ${{ steps.publish.outputs.version }}"
-            echo "- Migração dos servidores ativos: aviso enviado"
-            echo "- Commit: ${GITHUB_SHA}"
-            echo "- Arquivo: build/game.rbxlx"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Resumo em caso de falha
-        if: failure()
-        run: |
-          {
-            echo "## Falha na publicação ou no aviso de atualização"
-            echo ""
-            echo "Confira os logs. Verifique os IDs, os escopos universe-places:write e universe-messaging-service:publish da chave Open Cloud e se o Place ID pertence ao Universe ID configurado."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  skipped:
-    name: Build validado, publicação não solicitada
-    needs: build
-    if: ${{ inputs.confirm_publish != 'yes' }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Build concluído. Publicação não executada porque a confirmação foi no."
