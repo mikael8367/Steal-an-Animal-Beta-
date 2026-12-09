@@ -204,6 +204,8 @@ jobs:
           test -n "$ROBLOX_API_KEY" || { echo "::error::Secret ROBLOX_API_KEY não configurado."; exit 1; }
           [[ "$ROBLOX_UNIVERSE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_UNIVERSE_ID ausente ou inválido."; exit 1; }
           [[ "$ROBLOX_PLACE_ID" =~ ^[0-9]+$ ]] || { echo "::error::Secret ROBLOX_PLACE_ID ausente ou inválido."; exit 1; }
+          # Não publique em outro jogo, mesmo que os segredos estejam configurados incorretamente.
+          [[ "$ROBLOX_UNIVERSE_ID" == "10780715088" && "$ROBLOX_PLACE_ID" == "96335221407506" ]] || { echo "::error::O destino configurado não corresponde ao jogo confirmado."; exit 1; }
           test -s build/game.rbxlx
 
       - name: Publicar lugar no Roblox
