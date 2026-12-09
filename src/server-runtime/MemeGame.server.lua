@@ -43,10 +43,10 @@ end
 floorTiles(-WIDTH/2,-DEPTH/2,WIDTH/TILE,DEPTH/TILE,0,0)
 -- Tapete um pouco mais largo entre as duas fileiras de bases.
 makePart("TapeteVermelhoCentral", Vector3.new(24, 0.08, DEPTH - WALL_THICKNESS * 2), Vector3.new(0, 0.18, 0), Color3.fromRGB(200, 35, 40), Enum.Material.SmoothPlastic, false)
--- Buraco preto visual no final do tapete. O piso continua seguro por baixo.
-local blackHole = makePart("BuracoPreto", Vector3.new(0.08, 22, 22), Vector3.new(0, 0.27, -DEPTH/2 + WALL_THICKNESS + 12), Color3.fromRGB(0, 0, 0), Enum.Material.SmoothPlastic, false)
-blackHole.Shape = Enum.PartType.Cylinder
-blackHole.CFrame = CFrame.new(blackHole.Position) * CFrame.Angles(0, 0, math.rad(90))
+-- Buracos pretos quadrados visuais nas duas pontas do tapete; piso seguro por baixo.
+for _, side in ipairs({-1, 1}) do
+    makePart("BuracoPreto", Vector3.new(22, 0.08, 22), Vector3.new(0, 0.27, side * (DEPTH/2 - WALL_THICKNESS - 12)), Color3.fromRGB(0, 0, 0), Enum.Material.SmoothPlastic, false)
+end
 -- Paredes de terra quadriculada ao redor da arena.
 local function wall(horizontal, edge, length, start, clipStart, clipEnd)
     clipStart, clipEnd = clipStart or 0, clipEnd or 0
