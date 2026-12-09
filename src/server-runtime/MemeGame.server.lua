@@ -41,6 +41,8 @@ local function floorTiles(xStart, zStart, nx, nz, colorXOffset, colorZOffset)
     end
 end
 floorTiles(-WIDTH/2,-DEPTH/2,WIDTH/TILE,DEPTH/TILE,0,0)
+-- Tapete vermelho no centro, entre as duas fileiras de bases, de uma ponta a outra.
+makePart("TapeteVermelhoCentral", Vector3.new(18, 0.08, DEPTH - WALL_THICKNESS * 2), Vector3.new(0, 0.18, 0), Color3.fromRGB(200, 35, 40), Enum.Material.SmoothPlastic, false)
 -- Paredes de terra quadriculada ao redor da arena.
 local function wall(horizontal, edge, length, start, clipStart, clipEnd)
     clipStart, clipEnd = clipStart or 0, clipEnd or 0
