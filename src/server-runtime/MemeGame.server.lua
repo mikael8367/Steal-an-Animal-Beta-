@@ -29,7 +29,7 @@ local grassA, grassB = Color3.fromRGB(159,218,88), Color3.fromRGB(171,228,99)
 local dirtA, dirtB = Color3.fromRGB(153,92,53), Color3.fromRGB(174,107,63)
 local rim = Color3.fromRGB(54,211,43)
 local WIDTH, DEPTH, TILE = 300, 480, 20
-local WALL_HEIGHT, WALL_THICKNESS = 16, 3
+local WALL_HEIGHT, WALL_THICKNESS = 24, 3
 -- Piso continuo, na mesma altura e com a mesma textura quadriculada.
 makePart("ArenaFoundation", Vector3.new(WIDTH,4,DEPTH), Vector3.new(0,-2,0), dirtA, Enum.Material.Ground, true)
 local function floorTiles(xStart, zStart, nx, nz, colorXOffset, colorZOffset)
@@ -41,8 +41,12 @@ local function floorTiles(xStart, zStart, nx, nz, colorXOffset, colorZOffset)
     end
 end
 floorTiles(-WIDTH/2,-DEPTH/2,WIDTH/TILE,DEPTH/TILE,0,0)
--- Tapete vermelho no centro, entre as duas fileiras de bases, de uma ponta a outra.
-makePart("TapeteVermelhoCentral", Vector3.new(18, 0.08, DEPTH - WALL_THICKNESS * 2), Vector3.new(0, 0.18, 0), Color3.fromRGB(200, 35, 40), Enum.Material.SmoothPlastic, false)
+-- Tapete um pouco mais largo entre as duas fileiras de bases.
+makePart("TapeteVermelhoCentral", Vector3.new(24, 0.08, DEPTH - WALL_THICKNESS * 2), Vector3.new(0, 0.18, 0), Color3.fromRGB(200, 35, 40), Enum.Material.SmoothPlastic, false)
+-- Buraco preto visual no final do tapete. O piso continua seguro por baixo.
+local blackHole = makePart("BuracoPreto", Vector3.new(0.08, 22, 22), Vector3.new(0, 0.27, -DEPTH/2 + WALL_THICKNESS + 12), Color3.fromRGB(0, 0, 0), Enum.Material.SmoothPlastic, false)
+blackHole.Shape = Enum.PartType.Cylinder
+blackHole.CFrame = CFrame.new(blackHole.Position) * CFrame.Angles(0, 0, math.rad(90))
 -- Paredes de terra quadriculada ao redor da arena.
 local function wall(horizontal, edge, length, start, clipStart, clipEnd)
     clipStart, clipEnd = clipStart or 0, clipEnd or 0
@@ -51,7 +55,7 @@ local function wall(horizontal, edge, length, start, clipStart, clipEnd)
         local last=math.min(start+(segment+1)*TILE, start+length-clipEnd)
         local run=(first+last)/2
         local segmentLength=last-first
-        for row=0,1 do
+        for row=0,WALL_HEIGHT/8-1 do
             local color=(segment+row)%2 == 0 and dirtA or dirtB
             local size=horizontal and Vector3.new(segmentLength,8,WALL_THICKNESS) or Vector3.new(WALL_THICKNESS,8,segmentLength)
             local pos=horizontal and Vector3.new(run,(row+0.5)*8,edge) or Vector3.new(edge,(row+0.5)*8,run)
@@ -65,7 +69,7 @@ wall(false,-WIDTH/2+WALL_THICKNESS/2,DEPTH,-DEPTH/2,WALL_THICKNESS,WALL_THICKNES
 wall(false,WIDTH/2-WALL_THICKNESS/2,DEPTH,-DEPTH/2,WALL_THICKNESS,WALL_THICKNESS)
 wall(true,DEPTH/2-WALL_THICKNESS/2,WIDTH,-WIDTH/2)
 local function edge(size,pos) makePart("BrightGreenPerimeterRim",size,pos,rim,Enum.Material.SmoothPlastic,true) end
-local y=16.5
+local y=WALL_HEIGHT+0.5
 edge(Vector3.new(WIDTH+8,1,8),Vector3.new(0,y,-DEPTH/2))
 edge(Vector3.new(8,1,DEPTH-8),Vector3.new(-WIDTH/2,y,0))
 edge(Vector3.new(8,1,DEPTH-8),Vector3.new(WIDTH/2,y,0))
